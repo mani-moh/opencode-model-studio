@@ -50,8 +50,8 @@ Final review repairs: derive omitted secondary-chat workspaces; select global pr
 - [ ] Verify Desktop loading, enable state, composer button, dialog, catalog, tabs, settings and docking without inference.
 - [ ] Verify hosted Webapp discovery, activation, chat-bound catalog/settings calls and console/network errors.
 - [ ] Verify the installed OpenCode embed and its Refresh Hermes action.
-- [ ] Run builds, typecheck, full Node/Python/migration suites, dependency audit and extracted-package hash/smoke checks.
-- [ ] Review the final diff and compare every parity claim with evidence.
+- [x] Run builds, both TypeScript checks, full Node/Python/migration suites, dependency audit and extracted-package hash/smoke checks for implementation 9341a6b.
+- [x] Review the whole branch; reproduce/fix the three Important findings and compare parity claims with evidence. Installed-surface and admission gates remain open.
 - [ ] Commit and push fixes, record CI results, update README/install/verification docs and the draft PR; publish only if acceptance supports the release claim.
 
 Any unchecked acceptance item remains open, with a concrete reason and reproduction. A passing unit suite alone does not close installed UI acceptance.
