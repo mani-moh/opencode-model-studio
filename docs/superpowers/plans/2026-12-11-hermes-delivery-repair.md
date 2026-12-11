@@ -1,0 +1,55 @@
+# Hermes delivery repair implementation plan
+
+> **For agentic workers:** Use executing-plans for implementation. Desktop testing is delegated to the user-selected free Muse Ember model; repository, backend and Webapp work remain inline.
+
+**Goal:** Deliver an installable Hermes plugin whose supported behavior, installed UI and GitHub state match the documented claims.
+
+**Architecture:** Retain the existing Python backend and compiled desktop/Webapp frontend, checking each against Hermes' pinned public contracts. Correct reproducible defects once at their shared boundary, and record unsupported requirements rather than masking them with successful synthetic tests.
+
+**Tech Stack:** Hermes revision `2e0157dd930767521e3f9ed1a7f61a7b59a0576d`, Python, Node, TypeScript, Solid and Hermes' React contribution host.
+
+**Spec:** `docs/HERMES_PORT.md`, supplemented by the owner's request for supported plugin development, maintained GitHub delivery, and installed-surface verification.
+
+## Global constraints
+
+- Preserve settings, credentials, providers, model choices and verification history.
+- Keep published v1.0.0 immutable.
+- No paid inference, automatic verification or autonomous orchestration.
+- Do not expose credentials to the free desktop test agent.
+- Use documented plugin registration, transport, persistence and installation APIs; identify missing public hooks explicitly.
+- GitHub work uses issues, a pushed branch, a draft PR and CI; release only verified artifacts with an accurate support statement.
+
+## Review focus
+
+- Remote Desktop does not share the AWS plugin filesystem; install and verify the local frontend.
+- A hosted Webapp discovers its own server's UI copy; no per-browser file installation.
+- Plugin import, registration and disposal must survive the real SDK loader.
+- Per-chat/provider/effort requests must keep the selected route without unsupported overrides being described as supported.
+- Embed refresh must work through the installed host and preserve session/authentication.
+
+## Tasks
+
+### 1. Establish contracts and publish current work for review
+
+- [x] Read pinned Hermes plugin and desktop SDK installation, registration, persistence, isolation and compatibility contracts.
+- [x] Read GitHub's official flow, issues and release guidance; inspect remote branches, releases, PRs and CI.
+- [ ] Run Hermes doctor and validator against the packaged plugin and inspect every failure.
+- [ ] Push existing reviewed implementation; create a tracking issue and draft PR with current acceptance failures.
+
+### 2. Repair supported installation and runtime defects
+
+- [ ] Compare runtime overrides with available public routing hooks; implement the supported path or document the exact blocking host limitation.
+- [ ] Reproduce each discovered frontend/transport/embed defect with a failing regression before changing implementation.
+- [ ] Apply the smallest complete fixes, including callers, fixtures, package layout and installation instructions.
+- [ ] Run focused regression checks before broader verification.
+
+### 3. Verify real installations and complete delivery
+
+- [ ] Verify Desktop loading, enable state, composer button, dialog, catalog, tabs, settings and docking without inference.
+- [ ] Verify hosted Webapp discovery, activation, chat-bound catalog/settings calls and console/network errors.
+- [ ] Verify the installed OpenCode embed and its Refresh Hermes action.
+- [ ] Run builds, typecheck, full Node/Python/migration suites, dependency audit and extracted-package hash/smoke checks.
+- [ ] Review the final diff and compare every parity claim with evidence.
+- [ ] Commit and push fixes, record CI results, update README/install/verification docs and the draft PR; publish only if acceptance supports the release claim.
+
+Any unchecked acceptance item remains open, with a concrete reason and reproduction. A passing unit suite alone does not close installed UI acceptance.
