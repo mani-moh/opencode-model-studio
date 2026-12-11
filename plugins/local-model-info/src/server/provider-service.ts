@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isEndpointMode, packageProtocol, protocolPackage, type ModelEndpointMode, type ModelEndpointInfo } from "../shared/endpoints.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -236,6 +237,52 @@ export function createProviderService(
   let cachedUniversalEfforts = true;
   let cachedDisplayStyle: "slug" | "name" = options.displayStyle;
   let cachedDiscoverOverrides: Record<string, boolean> = {};
+  let cachedModelEndpoints: Record<string, ModelEndpointMode> = {};
+  const configuredModelPackages = new Map<string, string>();
+
+  function endpointInfo(model: RawModelLike, providerPackage: string | undefined, configuredPackage?: string): ModelEndpointInfo {
+    const ref = JSON.stringify([model.providerID, model.id]);
+    const mode = cachedModelEndpoints[ref] ?? "auto";
+    configuredPackage ??= configuredModelPackages.get(ref);
+    const entry = inventory.get(model.providerID);
+    const detected = entry?.source === candidates.get(model.providerID)?.source ?
+      entry?.models.find(item => item.id === model.id)?.endpoint : undefined;
+    return {
+      mode,
+      effective: packageProtocol(model.package ?? providerPackage) ?? null,
+      detected: detected === "responses" || detected === "chat-completions" ? detected : null,
+      source: mode !== "auto" ? "manual" : configuredPackage ? "configured" : detected ? "metadata" : "provider",
+      editable: packageProtocol(providerPackage) !== undefined && packageProtocol(model.package ?? providerPackage) !== undefined,
+    };
+  }
+
+  async function setModelEndpoint(input: { providerID: string; modelID: string; mode: ModelEndpointMode }) {
+    if (!input || validateProviderId(input.providerID) || typeof input.modelID !== "string" ||
+      !input.modelID || input.modelID.length > 1024 || !isEndpointMode(input.mode)) {
+      return { ok: false, message: "Invalid model endpoint preference." };
+    }
+    return serialize(lifetime.signal, async () => {
+      const [{ data: models }, { data: providers }] = await Promise.all([
+        host.model?.list() ?? { data: [] }, host.provider?.list() ?? { data: [] },
+      ]);
+      const model = models.find((item: RawModelLike) => item.providerID === input.providerID && item.id === input.modelID);
+      const provider = providers.find((item: any) => item.id === input.providerID);
+      if (!model || !provider || !endpointInfo(model, provider.package).editable || !host.model?.reload) {
+        return { ok: false, message: "Endpoint switching is available for configured OpenAI-compatible text models only." };
+      }
+      try {
+        cachedModelEndpoints = await store.setModelEndpoint(JSON.stringify([input.providerID, input.modelID]), input.mode);
+      } catch {
+        return { ok: false, message: "Could not save the endpoint preference. Your previous choice is unchanged." };
+      }
+      try {
+        await withSelfReload(() => host.model!.reload!());
+      } catch {
+        return { ok: false, message: "Preference saved, but models could not reload. Refresh the model list to apply it." };
+      }
+      return { ok: true, message: "Model endpoint updated. No detection requests were sent." };
+    }, () => ({ ok: false, message: "Endpoint update cancelled." }));
+  }
 
   function syncSettingsCache(settings: {
     readonly universalReasoningEfforts: boolean;
@@ -434,6 +481,23 @@ export function createProviderService(
         for (const model of editor.list()) {
           const pkg = model.package ?? editor.provider.get(model.providerID)?.provider?.package;
           editor.update(model.providerID, model.id, (draft: any) => applyUniversalVariants(draft, pkg));
+        }
+      }
+
+      configuredModelPackages.clear();
+      for (const model of editor.list()) {
+        const record = editor.provider.get(model.providerID);
+        const providerPackage = record?.provider?.package;
+        const configuredPackage = record?.models?.get(model.id)?.package ?? model.package;
+        if (typeof configuredPackage === "string") configuredModelPackages.set(JSON.stringify([model.providerID, model.id]), configuredPackage);
+        const info = endpointInfo(model, providerPackage, configuredPackage);
+        if (!info.editable) continue;
+        const protocol = info.mode === "responses" || info.mode === "chat-completions" ? info.mode :
+          info.mode === "auto" && !configuredPackage ? info.detected : null;
+        if (info.mode === "provider-default" || protocol) {
+          editor.update(model.providerID, model.id, (draft: any) => {
+            draft.package = protocol ? protocolPackage(protocol) : providerPackage;
+          });
         }
       }
 
@@ -1580,14 +1644,15 @@ export function createProviderService(
     const providerByID = new Map(providers.map((p: any) => [p.id as string, p]));
     const rows = models
       .filter((m: RawModelLike) => m.enabled !== false)
-      .map((model: RawModelLike) =>
-        normalizeModel(
+      .map((model: RawModelLike) => ({
+        ...normalizeModel(
           model,
           (providerByID.get(model.providerID) ?? {}) as { name?: string },
           results.get(model.providerID)?.models?.get(model.id),
           secretList,
         ),
-      );
+        endpoint: endpointInfo(model, providerByID.get(model.providerID)?.package),
+      }));
 
     let usage: unknown = null;
     try {
@@ -1673,6 +1738,8 @@ export function createProviderService(
     listManagedProviders,
     getCatalog,
     syncSettingsCache,
+    setModelEndpoint,
+    syncModelEndpoints: (overrides: Record<string, ModelEndpointMode>) => { cachedModelEndpoints = overrides; },
     reloadHost: () => reloadHost(lifetime.signal),
     start() {
       void store.getSettings().then(syncSettingsCache);

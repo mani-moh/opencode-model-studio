@@ -189,7 +189,7 @@ const plugin = {
     const store = new StudioStore(ctx.storage, options);
     const analysis = createAnalysis(ctx);
 
-    let emitRpcEvent: ((name: "catalogUpdated" | "providersUpdated" | "verificationUpdated" | "settingsUpdated", data: Record<string, unknown>) => void) | undefined;
+    let emitRpcEvent: ((name: "catalogUpdated" | "providersUpdated" | "verificationUpdated" | "settingsUpdated" | "modelEndpointUpdated", data: Record<string, unknown>) => void) | undefined;
 
     const service = createProviderService(ctx, options, store, (name, data) => {
       emitRpcEvent?.(name, data);
@@ -197,6 +197,7 @@ const plugin = {
 
     const initialSettings = await store.getSettings();
     service.syncSettingsCache(initialSettings);
+    service.syncModelEndpoints(await store.getModelEndpoints());
 
     await ctx.integration?.transform?.((editor: any) => {
       editor.update(analysisIntegration, (integration: { name: string }) => {
@@ -372,6 +373,11 @@ const plugin = {
       },
       providerRefresh(input: { providerID?: string; clearCache?: boolean }, context?: { signal?: AbortSignal }) {
         return service.refresh(input, { caller: "user", signal: context?.signal });
+      },
+      async modelEndpointSet(input: { providerID: string; modelID: string; mode: import("../shared/endpoints.js").ModelEndpointMode }) {
+        const result = await service.setModelEndpoint(input);
+        if (result.ok) emitRpcEvent?.("modelEndpointUpdated", { providerID: input.providerID, modelID: input.modelID });
+        return result;
       },
       async verificationList() {
         return { records: await store.listVerifications() };

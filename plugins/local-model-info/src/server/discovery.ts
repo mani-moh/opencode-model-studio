@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { RawRemoteModel } from "./metadata.js";
+import { detectEndpoint, type EndpointProtocol } from "../shared/endpoints.js";
+export { detectEndpoint } from "../shared/endpoints.js";
 import { CancelledError, SafeError, containsSecret } from "./secure.js";
 
 const MODELS_DEV_URL = "https://models.dev/api.json";
@@ -349,6 +351,7 @@ function num(value: unknown): number | undefined {
 }
 
 export interface NativeModelSpec {
+  readonly endpoint?: EndpointProtocol;
   readonly id: string;
   readonly name: string;
   readonly family?: string;
@@ -473,6 +476,7 @@ export async function discoverAndEnrich(
 
     nativeModels.push({
       id,
+      ...(detectEndpoint(item) ? { endpoint: detectEndpoint(item) } : {}),
       name: options.displayStyle === "name" ? remoteName ?? meta?.name ?? id : id,
       ...(typeof meta?.family === "string" && meta.family.length > 0 ? { family: meta.family } : {}),
       capabilities: {

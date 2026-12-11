@@ -10,6 +10,7 @@ import {
   rankModels,
 } from "../../shared/explorer.js";
 import { StudioRpc } from "../../shared/rpc.js";
+import type { ModelEndpointMode } from "../../shared/endpoints.js";
 import type {
   AAResponse,
   CatalogModel,
@@ -125,6 +126,7 @@ export interface StudioClientState {
   }) => Promise<ProviderSaveResult>;
   removeProvider: (input: { readonly providerID: string; readonly scope?: ConfigScope }) => Promise<ProviderRemoveResult>;
   refreshProviders: (providerID?: string) => Promise<ProviderRefreshResult>;
+  setModelEndpoint: (model: Pick<CatalogModel, "id" | "providerID">, mode: ModelEndpointMode) => Promise<void>;
   dispose: () => void;
 }
 
@@ -330,7 +332,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     return res ?? settings();
   }
 
-  async function loadCatalog(refresh = false) {
+  async function loadCatalog(refresh = false, catalogOnly = false) {
     catalogController?.abort();
     catalogController = new AbortController();
     const signal = catalogController.signal;
@@ -338,14 +340,14 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     setCatalogLoading(true);
     setCatalogStatus(refresh ? "Refreshing provider API metadata…" : "Loading provider catalog…");
     try {
-      if (!catalog()) {
+      if (!catalog() && !catalogOnly) {
         const initial = (await client.catalog({ catalogOnly: true }, { ...locationOpt, signal })) as CatalogResponse;
         if (signal.aborted || seq !== catalogSeq) return;
         setCatalog(initial);
         const available = new Set(initial.models.map(modelRef));
         setCompared((prev) => prev.filter((ref) => available.has(ref)));
       }
-      const updated = (await client.catalog({ refresh }, { ...locationOpt, signal })) as CatalogResponse;
+      const updated = (await client.catalog({ refresh, ...(catalogOnly ? { catalogOnly: true } : {}) }, { ...locationOpt, signal })) as CatalogResponse;
       if (signal.aborted || seq !== catalogSeq) return;
       setCatalog(updated);
       const available = new Set(updated.models.map(modelRef));
@@ -356,7 +358,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
       // Wait for server settings before deciding whether background auto-verification is enabled.
       if (settingsReady) await settingsReady;
       if (signal.aborted || seq !== catalogSeq) return;
-      if (settings().autoVerifyFree && !autoQueuePaused()) {
+      if (!catalogOnly && settings().autoVerifyFree && !autoQueuePaused()) {
         void scheduleFreeChecks(updated.models);
       }
     } catch {
@@ -772,11 +774,18 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     return res;
   }
 
+  async function setModelEndpoint(model: Pick<CatalogModel, "id" | "providerID">, mode: ModelEndpointMode) {
+    const result = await client.modelEndpointSet({ providerID: model.providerID, modelID: model.id, mode }, locationOpt);
+    if (!result?.ok) throw new Error(result?.message || "Could not update the model endpoint.");
+    await loadCatalog(false, true);
+  }
+
   // Subscribe to server RPC push events when supported by client
   const unsubs: Array<() => void> = [];
   try {
     if (client.events?.on) {
       unsubs.push(client.events.on("catalogUpdated", () => void loadCatalog(false)));
+      unsubs.push(client.events.on("modelEndpointUpdated", () => void loadCatalog(false, true)));
       unsubs.push(client.events.on("providersUpdated", () => void loadProviders()));
       unsubs.push(client.events.on("verificationUpdated", () => void loadVerifications()));
       unsubs.push(client.events.on("settingsUpdated", () => void loadSettings()));
@@ -839,6 +848,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     saveProvider,
     removeProvider,
     refreshProviders,
+    setModelEndpoint,
     dispose() {
       catalogController?.abort();
       aaController?.abort();

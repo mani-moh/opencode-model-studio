@@ -4,12 +4,13 @@ A desktop plugin for browsing models, managing providers, comparing published me
 
 This repository contains the existing implementation and its improvement plan. It is an early public baseline, not a claim that fingerprinting proves the identity of a remote model.
 
-Current source results (2026-12-11): build, typecheck and all 12 unified tests pass. The full historical suite passes 86/102; the remaining 16 GUI harness failures reject the current bundle's `solid-js/store` import. The generation error-redaction regression is fixed in source: RPC failures return fixed actionable explanations and validated metadata rather than upstream text. See [verification evidence](docs/ERROR_REDACTION_VERIFICATION.md). A live installation is a separate step.
+Current source results (2026-12-11): build, typecheck and all 29 current/server/endpoint tests pass. The full historical suite passes 91/107; the remaining 16 GUI harness failures reject the current bundle's `solid-js/store` import. The generation error-redaction regression is fixed: RPC failures return fixed actionable explanations and validated metadata rather than upstream text. See [redaction evidence](docs/ERROR_REDACTION_VERIFICATION.md) and [endpoint evidence](docs/ENDPOINT_VERIFICATION.md). A live installation is a separate step.
 
 ## Current capabilities
 
 - Model search, filtering, favorites, comparison, selection and CSV export.
 - Provider management with comment-preserving configuration edits and cached model discovery.
+- Per-model Responses/Chat Completions selection and automatic protocol hints from existing discovery metadata, with zero additional detection requests or generated tokens.
 - Dubias numerical fingerprints, CCFingerprint knowledge/capability checks, and an optional experimental style classifier.
 - Verification history, settings, inspector, composer controls and side panel.
 - Optional Artificial Analysis integration using a separate user-supplied credential.
@@ -17,6 +18,8 @@ Current source results (2026-12-11): build, typecheck and all 12 unified tests p
 Model identity, capability, provider availability and pricing are different signals. A reference-bank match estimates similarity among candidates in that bank. Provider metadata and response envelopes are claims from the endpoint. Neither is independent proof of model identity.
 
 ## Development
+
+See the [changelog](CHANGELOG.md) for release history. In the model inspector, **API endpoint** offers Automatic, Responses, Chat Completions and Provider default. Automatic preserves explicit model configuration and uses only unambiguous discovery metadata. [Behavior and limits](docs/ENDPOINT_VERIFICATION.md).
 
 The current dependency lock targets OpenCode plugin SDK 2.5.1. Other desktop versions have not been established as compatible.
 
@@ -27,6 +30,7 @@ npm run typecheck
 npm run build
 cd ../..
 node --test tests/opencode-model-studio.test.mjs
+node --test tests/opencode-model-endpoints.test.mjs tests/opencode-model-info.test.mjs
 ```
 
 Use that build command only in a checkout that is not loaded by OpenCode. For a loaded development directory, build outside the watched directory:

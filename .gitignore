@@ -9,6 +9,7 @@
 !/CONTRIBUTING.md
 !/SECURITY.md
 !/THIRD_PARTY_NOTICES.md
+!/CHANGELOG.md
 .env
 .env.*
 !.env.example

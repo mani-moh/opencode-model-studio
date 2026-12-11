@@ -2,6 +2,7 @@ import { For, Show, createEffect, createSignal } from "solid-js";
 import type { Context, MountedSession, SessionScreen } from "@opencode/plugin/gui";
 import { DEFAULT_BENCHMARK, capabilities, metrics, modelRef } from "../../shared/explorer.js";
 import type { EnrichedModel, VerificationMethod } from "../../shared/types.js";
+import type { ModelEndpointMode } from "../../shared/endpoints.js";
 import { isConfigZeroUnverified } from "../../shared/verification.js";
 import { selectModelInComposer } from "../services/selection.js";
 import { formatCount, formatPrice, formatRelativeTime, type StudioClientState } from "../services/studioStore.js";
@@ -19,6 +20,10 @@ export function ModelInspector(props: {
   const [effortIndex, setEffortIndex] = createSignal<string>("");
   const [rawOpen, setRawOpen] = createSignal(false);
   const [selecting, setSelecting] = createSignal(false);
+  const [savingEndpoint, setSavingEndpoint] = createSignal(false);
+  const [endpointError, setEndpointError] = createSignal("");
+  const endpoint = () => props.store.enrichedModels().find(m => m.providerID === props.model.providerID && m.id === props.model.id)?.endpoint ?? props.model.endpoint;
+  const endpointName = (protocol: string | null | undefined) => protocol === "responses" ? "Responses" : protocol === "chat-completions" ? "Chat Completions" : "Unknown";
 
   const ref = () => modelRef(props.model);
   const verification = () => props.store.verifications[ref()];
@@ -61,6 +66,17 @@ export function ModelInspector(props: {
     } finally {
       setSelecting(false);
     }
+  }
+
+  async function handleEndpointChange(mode: ModelEndpointMode) {
+    setSavingEndpoint(true);
+    setEndpointError("");
+    try {
+      await props.store.setModelEndpoint(props.model, mode);
+      props.ctx.toast.show({ variant: "success", title: "Model endpoint saved", description: "Applies to this model's future requests. No detection requests were sent." });
+    } catch (error: any) {
+      setEndpointError(error?.message || "Could not save the endpoint preference.");
+    } finally { setSavingEndpoint(false); }
   }
 
   async function handleVerify(method: VerificationMethod = "both") {
@@ -196,6 +212,37 @@ export function ModelInspector(props: {
               Copy ID
             </button>
           </div>
+        </div>
+
+        <div class="ms-card">
+          <div class="ms-card-title">API endpoint</div>
+          <label class="ms-field-label">
+            <span>Protocol for this model</span>
+            <select
+              class="ms-select"
+              aria-label={`API endpoint for ${props.model.name}`}
+              disabled={savingEndpoint() || !endpoint()?.editable}
+              value={endpoint()?.mode ?? "auto"}
+              onChange={(e) => void handleEndpointChange(e.currentTarget.value as ModelEndpointMode)}
+              title="Changes only this model. Automatic detection reads existing discovery metadata and sends no extra requests."
+            >
+              <option value="auto">Automatic (metadata only)</option>
+              <option value="responses">Responses (/responses)</option>
+              <option value="chat-completions">Chat Completions (/chat/completions)</option>
+              <option value="provider-default">Provider default</option>
+            </select>
+          </label>
+          <div class="ms-muted" role="status" aria-live="polite">
+            {savingEndpoint() ? "Saving endpoint…" : `Current: ${endpointName(endpoint()?.effective)} · ${endpoint()?.source === "manual" ? "Your choice" : endpoint()?.source === "configured" ? "Model configuration" : endpoint()?.source === "metadata" ? "Discovery metadata" : "Provider default"}`}
+          </div>
+          <div class="ms-muted">
+            {endpoint()?.editable
+              ? endpoint()?.detected
+                ? `Metadata reports ${endpointName(endpoint()?.detected)}. No extra requests or generated tokens for detection.`
+                : "Protocol unknown in discovery metadata. Automatic preserves your configuration. No extra requests or generated tokens for detection."
+              : "Endpoint switching is available for OpenAI-compatible text providers. This provider keeps its own protocol."}
+          </div>
+          <Show when={endpointError()}><div class="ms-alert ms-alert-danger" role="alert">{endpointError()}</div></Show>
         </div>
 
         {/* Identity Verification Card (Dubias + CCFingerprint) */}

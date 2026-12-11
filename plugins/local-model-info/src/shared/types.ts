@@ -14,6 +14,7 @@ export interface ModelLimit {
 }
 
 export interface CatalogModel {
+  readonly endpoint?: import("./endpoints.js").ModelEndpointInfo;
   readonly id: string;
   readonly providerID: string;
   readonly name: string;

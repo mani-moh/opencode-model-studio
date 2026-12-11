@@ -2,8 +2,10 @@ import type { ConfigScope, StudioSettings, StyleClassificationResult, StyleTempl
 import { STYLE_PROBE_VERSION, STYLE_VECTOR_DIM, mergeStyleTemplate, normalizeModelKey } from "../shared/style-classifier.js";
 import { SEED_STYLE_TEMPLATES } from "../shared/style-seed-bank.js";
 import { classifyVerificationMismatch } from "../shared/verification.js";
+import { isEndpointMode, type ModelEndpointMode } from "../shared/endpoints.js";
 
 const SETTINGS_KEY = "studio:settings:v1";
+const MODEL_ENDPOINTS_KEY = "studio:model-endpoints:v1";
 const VERIFICATION_KEY = "studio:verification:v1";
 const STYLE_BANK_KEY = "studio:style-bank:v1";
 const VERIFICATION_LIMIT = 5000;
@@ -275,6 +277,30 @@ export class StudioStore {
     if (discover === undefined) delete nextOverrides[providerID];
     else nextOverrides[providerID] = discover;
     return this.updateSettings({ providerDiscoverOverrides: nextOverrides });
+  }
+
+  async getModelEndpoints(): Promise<Record<string, ModelEndpointMode>> {
+    const raw = await this.backend?.get(MODEL_ENDPOINTS_KEY);
+    if (!isRecord(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, ModelEndpointMode] => {
+      const [ref, mode] = entry;
+      if (!isEndpointMode(mode) || mode === "auto" || ref.length > 2048) return false;
+      try {
+        const ids = JSON.parse(ref);
+        return Array.isArray(ids) && ids.length === 2 && ids.every(id => typeof id === "string" && id.length > 0);
+      } catch { return false; }
+    }));
+  }
+
+  async setModelEndpoint(ref: string, mode: ModelEndpointMode): Promise<Record<string, ModelEndpointMode>> {
+    return this.serialize(async () => {
+      if (!this.backend) throw new Error("Persistent endpoint storage unavailable");
+      const next = await this.getModelEndpoints();
+      if (mode === "auto") delete next[ref];
+      else next[ref] = mode;
+      await this.backend.set(MODEL_ENDPOINTS_KEY, next);
+      return next;
+    });
   }
 
   async listVerifications(): Promise<Record<string, VerificationRecord>> {

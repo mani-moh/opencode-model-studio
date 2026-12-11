@@ -63,6 +63,19 @@ export const StudioRpc = Rpc.define({
     analysis: rpc.methods.analysis,
     connectAnalysis: rpc.methods.connectAnalysis,
     generateText: rpc.methods.generateText,
+    modelEndpointSet: {
+      input: {
+        type: "object",
+        properties: {
+          providerID: { type: "string", minLength: 1, maxLength: 128 },
+          modelID: { type: "string", minLength: 1, maxLength: 1024 },
+          mode: { type: "string", enum: ["auto", "provider-default", "responses", "chat-completions"] },
+        },
+        required: ["providerID", "modelID", "mode"],
+        additionalProperties: false,
+      },
+      output: { type: "object" },
+    },
     providersList: {
       input: { type: "object", properties: {}, additionalProperties: false },
       output: { type: "object" },
@@ -212,6 +225,14 @@ export const StudioRpc = Rpc.define({
     },
   },
   events: {
+    modelEndpointUpdated: {
+      schema: {
+        type: "object",
+        properties: { providerID: { type: "string" }, modelID: { type: "string" } },
+        required: ["providerID", "modelID"],
+        additionalProperties: false,
+      },
+    },
     catalogUpdated: {
       schema: {
         type: "object",
