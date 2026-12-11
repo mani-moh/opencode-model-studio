@@ -1,14 +1,45 @@
 # Hermes port verification — v1.1.0
 
-The implementation is verified in the isolated worktree. It has not replaced live plugins, changed live configuration, repointed the scheduled writer, or been published. Full installed Desktop/Webapp acceptance is still pending.
+The v1.1.0 implementation has automated evidence, but installed Desktop/Webapp acceptance and supported-plugin compatibility have failed their current acceptance gates. The AWS backend is installed/enabled, and the matching frontend is installed in Windows Desktop. A rollback copy was made before installation. No v1.1.0 release has been published; the scheduled provider writer has not been repointed.
+
+## Current delivery blockers
+
+- A complete official `hermes plugins validate` run against the staged current package fails the **no core override** check: `aux.resolve_provider_client` and the two `install_runtime` calls in `studio/routing.py`. The documented contract forbids these rebindings, even when disposal restores them. Desktop-surface checks pass. The security scan reports caution for two generated JavaScript `inline_shell_exec` matches and warns about private Python imports. These warnings remain review items, not a clean admission result.
+- The earlier Windows Desktop test reached a connection error while refreshing the remote gateway's WebSocket ticket. A fresh installed-surface check is pending. The updater has now ended and the control socket responds. A fresh browser reaches the Nous Portal sign-in page through the public Webapp URL; authenticated plugin acceptance remains unverified.
+- The AWS checkout changed externally from pinned revision `2e0157d` to `750c82d` during testing. After the updater ended, the CLI warned that the gateway still served pre-update modules. The system gateway was restarted once at 20:25:56 UTC; its new process is active/running and its control socket responds. Original pinned-host evidence remains scoped to its original revision; current-source checks are recorded separately.
+- The installed OpenCode configuration still points at the older embed in another workspace. The new embed bundle is covered by simulation but has not replaced that installation or passed the original live Refresh Hermes reproduction.
+
+These blockers are tracked in [issue #1](https://github.com/mani-moh/opencode-model-studio/issues/1) and [draft PR #2](https://github.com/mani-moh/opencode-model-studio/pull/2). Source changes are pushed; the PR remains draft and v1.0.0 remains immutable.
+
+## Delivery repair evidence
+
+- Fresh local checks: 163/163 Node tests, 57 local Python passes with four pinned-host skips, 20/20 migration tests, both builds, typecheck, and runtime dependency audit with zero findings.
+- Initial GitHub CI exposed a Linux build failure: Node attempted to parse esbuild's native executable. The build now uses esbuild's portable JavaScript API. Final cross-platform CI results must be recorded after the repair commits.
+- A Windows CI race was reproduced deterministically: an empty lock-file initialization wrote a byte while another owner held that byte-range lock. Removing the unnecessary write makes contention follow the existing bounded retry path; the new regression passes.
+- The shipped `opencode-local` skill was not registered with Hermes. Registration now uses `ctx.register_skill`; the existing plugin registration regression failed before the fix and passes after it.
+- The destroyed-view refresh regression failed because Refresh silently returned when its embed was missing. Refresh now recreates the view through the host's current window and preserves `persist:hermes-tab`; the built regression and extracted-package smoke tests pass. The embed's separate TypeScript check also passes after installing its declared type dependencies.
+- On current AWS source `750c82d8c6ea29fe0d431cd71d4baef86692eb64`, the staged current package passes the official Plugin Doctor (real discovery/import/registration, two tools), and all four real-host resolver/registration/variant/Responses-builder tests pass without inference. These checks do not establish live frontend acceptance or override the admission failure.
+- The validator's two generated JavaScript `inline_shell_exec` matches were inspected: both are template strings used to filter provider/history search text (`desktop/plugin.js:9328` and `:9743`), not execution calls. The scanner output is retained without suppression; the private-import and core-override compatibility findings remain unresolved.
+
+## Public routing contract investigation
+
+The updated source at `750c82d8c6ea29fe0d431cd71d4baef86692eb64` still lacks a public resolution hook that covers this port's named custom routes and auxiliary clients together:
+
+- `ProviderProfile.api_mode_for_model` is public, but the named-custom resolver returns its configured runtime before generic profile resolution; `_apply_custom_provider_extras` copies capabilities, headers and request overrides without invoking that hook. Registering a generic profile alone would not preserve the existing named route identity and precedence.
+- `llm_request` runs after the host has chosen its transport and built that transport's arguments. `llm_execution` receives a continuation bound to the existing agent and transport (`agent/turn_api_call.py:93`); changing request kwargs does not change those bindings. Implementing an entire alternate client there would also need streaming, interruption, retry and response adaptation.
+- Both middleware kinds fail open. An exception from Studio's imported-setting validation would fall through to the original call (`hermes_cli/middleware.py:206`), violating the requirement to reject unrepresentable settings before inference.
+- Auxiliary client resolution is a separate path (`agent/auxiliary_client.py:5152`), with no matching middleware registration boundary in that resolver.
+
+The supported next step needs a host hook before client/transport selection, carrying the exact profile, workspace, named provider, model, effort and effective runtime, with a fail-closed validation outcome and equivalent auxiliary coverage. Until that exists, the compatibility adapter remains experimental and the admission failure blocks a supported v1.1.0 release. No core lint is suppressed and no provider identities are rewritten to hide this limitation.
 
 ## Evidence
 
 | Check | Result | Coverage |
 | --- | --- | --- |
 | Node suites, including integration/embed tests | 163 passed, no skips | Shared catalog/filters/ranking/cost/CSV, providers, endpoints, detectors, style bank, AA, history, native routes/selection, surfaces, cancellation, relay and packages |
-| Python backend suites on Windows | 56 passed, 4 pinned-host checks skipped locally | Locked storage, corruption refusal, provider scopes, migration, origin boundaries, process/cancellation, routing and shared-core RPC |
+| Python backend suites on Windows | 57 passed, 4 real-host checks skipped locally | Locked storage including empty Windows byte-range contention, corruption refusal, provider scopes, migration, origin boundaries, process/cancellation, routing and shared-core RPC |
 | Real AWS Hermes revision `2e0157dd930767521e3f9ed1a7f61a7b59a0576d` | 4 passed | Named and auxiliary resolver agreement, real main-chat Responses argument builder, exact verification variant settings, plugin registration/disposal |
+| Updated AWS Hermes revision `750c82d8c6ea29fe0d431cd71d4baef86692eb64` | 4 passed; official Doctor passed; official validator failed | Fresh isolated-host checks pass; three core overrides block plugin admission |
 | Migration integration suite | 20 passed | Read-only export, original state preservation, redaction, worker contract and scheduled-writer conflict |
 | TypeScript typecheck and OpenCode/Hermes builds | Passed | Shared code, native frontend/core, preserved embed built using existing locked dependencies |
 | Real extracted native package | Passed | Every file hash, standalone Node settings call, Python service import, malformed worker rejection, frontend bundle and integrations |
@@ -33,6 +64,6 @@ Additional regressions cover arbitrary Responses body forwarding, cached-client 
 - The pinned Hermes revision requires `plugins.isolation: in_process` for actual-chat compatibility hooks. Model Studio refuses plugin-host registration before partial functionality can load. Do not override managed isolation policy.
 - Node 20 or newer must be available to the gateway, or configured through `HERMES_MODEL_STUDIO_NODE`/the plugin node setting. An isolated, checksum-verified Node runtime was used for AWS tests.
 - Migrated scalar settings without a Responses representation fail before inference. The original definitions remain in the recovery snapshot for review.
-- Live Desktop/Webapp/embed rendering, OAuth, real migration and scheduled-task handoff are not certified by synthetic checks. Migration apply still guards against the enabled original scheduled writer.
+- Live Desktop/Webapp/embed rendering, OAuth, real migration and scheduled-task handoff are not certified by synthetic checks. Migration apply still guards against the enabled original scheduled writer. Installation instructions distinguish remote Desktop's local frontend from Webapp's host frontend; no per-browser file installation is required.
 - Existing loopback providers need an intentionally connected local device when Hermes runs remotely. This port does not redirect them to the owner's computer.
 - No claim is made about the existing `agentr/gpt-6.2-sol` HTTP 400 without authorized live evidence.

@@ -2,7 +2,7 @@
 
 A desktop plugin for browsing models, managing providers, comparing published metadata, and running behavioral model checks in OpenCode.
 
-The native Hermes port is being developed as **v1.1.0**, sharing the complete Studio interface and detectors while adapting providers, storage and active-chat selection to Hermes. The [feature ledger](docs/HERMES_PORT.md) records completion and verification; [Hermes installation](docs/INSTALL_HERMES.md) describes its separate runtime and package. Published v1.0.0 remains available unchanged.
+The native Hermes port is being developed as **v1.1.0** in [draft PR #2](https://github.com/mani-moh/opencode-model-studio/pull/2), with remaining acceptance tracked in [issue #1](https://github.com/mani-moh/opencode-model-studio/issues/1). It is experimental: live Desktop/Webapp checks are blocked by the remote gateway, and its routing adapter currently violates Hermes' supported plugin contract by overriding core functions. The [verification report](docs/HERMES_VERIFICATION.md) distinguishes automated evidence from installed behavior; [Hermes installation](docs/INSTALL_HERMES.md) explains the Desktop and Webapp targets. Published v1.0.0 remains available unchanged.
 
 The first numbered release is **v1.0.0**. Download the built plugin from [GitHub Releases](https://github.com/mani-moh/opencode-model-studio/releases) and follow the [installation guide](docs/INSTALL.md). Fingerprinting measures behavioral similarity; it does not prove the identity of a remote model.
 

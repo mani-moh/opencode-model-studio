@@ -33,15 +33,15 @@
 
 - [x] Read pinned Hermes plugin and desktop SDK installation, registration, persistence, isolation and compatibility contracts.
 - [x] Read GitHub's official flow, issues and release guidance; inspect remote branches, releases, PRs and CI.
-- [ ] Run Hermes doctor and validator against the packaged plugin and inspect every failure.
-- [ ] Push existing reviewed implementation; create a tracking issue and draft PR with current acceptance failures.
+- [x] Run Hermes doctor and validator against the staged package; Doctor passes, validator's three core overrides remain release blockers.
+- [x] Push existing reviewed implementation; create tracking issue #1 and draft PR #2 with current acceptance failures.
 
 ### 2. Repair supported installation and runtime defects
 
-- [ ] Compare runtime overrides with available public routing hooks; implement the supported path or document the exact blocking host limitation.
-- [ ] Reproduce each discovered frontend/transport/embed defect with a failing regression before changing implementation.
-- [ ] Apply the smallest complete fixes, including callers, fixtures, package layout and installation instructions.
-- [ ] Run focused regression checks before broader verification.
+- [x] Compare runtime overrides with public routing hooks; document named-custom bypass, late/fail-open middleware and missing auxiliary coverage in HERMES_VERIFICATION.md.
+- [x] Reproduce storage, skill-registration and destroyed-embed refresh defects with failing regressions before fixes.
+- [x] Apply the smallest complete fixes, including callers, fixtures and installation instructions.
+- [x] Run focused regression checks before broader verification.
 
 ### 3. Verify real installations and complete delivery
 

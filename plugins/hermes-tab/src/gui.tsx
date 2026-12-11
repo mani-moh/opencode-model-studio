@@ -87,17 +87,21 @@ export default Plugin.define({
     const provider = ctx.provide(HermesEmbed, {
       state: (windowId: number) => ({ embedId: embeds.get(windowId)?.embed.id ?? null }),
       show: (_input: unknown, caller: { window: number }) => {
-        const entry = embeds.get(caller.window);
+        const entry = attach(ctx.windows.get(caller.window));
         entry?.embed.show(true);
         if (entry && !entry.view.webContents.isDestroyed()) entry.view.webContents.focus();
       },
       reload: async (_input: unknown, caller: { window: number }) => {
-        const entry = embeds.get(caller.window);
-        if (entry) { entry.embed.show(true); await load(entry.view); }
+        const entry = attach(ctx.windows.get(caller.window), false);
+        if (!entry) throw new Error("Hermes window unavailable.");
+        entry.embed.show(true);
+        await load(entry.view);
       },
     });
-    const attach = (win: BrowserWindow) => {
-      if (disposed || win.isDestroyed() || embeds.has(win.id)) return;
+    const attach = (win: BrowserWindow | undefined, initialLoad = true) => {
+      if (disposed || !win || win.isDestroyed()) return;
+      const existing = embeds.get(win.id);
+      if (existing) return existing;
       const view = new WebContentsView({ webPreferences: {
         partition: "persist:hermes-tab", nodeIntegration: false, contextIsolation: true, sandbox: true,
       } });
@@ -131,14 +135,16 @@ export default Plugin.define({
         if (!disposed) provider.changed(win.id);
       };
       contents.once("destroyed", dispose);
-      embeds.set(win.id, { view, embed, dispose });
+      const entry = { view, embed, dispose };
+      embeds.set(win.id, entry);
       embed.show(true);
       provider.changed(win.id);
-      void load(view).catch(() => ctx.log.write("warn", "Hermes initial load failed. Use Refresh Hermes to retry."));
+      if (initialLoad) void load(view).catch(() => ctx.log.write("warn", "Hermes initial load failed. Use Refresh Hermes to retry."));
+      return entry;
     };
-    const offOpen = ctx.windows.on("open", attach);
+    const offOpen = ctx.windows.on("open", win => { attach(win); });
     const offClose = ctx.windows.on("close", win => embeds.get(win.id)?.dispose());
-    ctx.windows.list().forEach(attach);
+    ctx.windows.list().forEach(win => { attach(win); });
     ctx.onCleanup(async () => {
       disposed = true;
       offOpen();

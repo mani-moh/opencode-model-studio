@@ -43,7 +43,7 @@ test('built embed preserves login, OAuth redirects and refresh, then releases wi
   let ipc;
   let cleanup;
   const context = {
-    windows: { list: () => [window1, window2], on(event, fn) { windows.on(event, fn); return () => windows.off(event, fn); } },
+    windows: { get: id => [window1, window2].find(win => win.id === id), list: () => [window1, window2], on(event, fn) { windows.on(event, fn); return () => windows.off(event, fn); } },
     provide(_contract, implementation) { ipc = implementation; return { changed() {} }; },
     log: { write(...args) { logs.push(args); } },
     embeds: { create(view) {
@@ -84,6 +84,13 @@ test('built embed preserves login, OAuth redirects and refresh, then releases wi
   }
   contents.emit('did-fail-load', {}, -105, 'URL with private-code', 'https://login.example.com/?code=private-code', true);
   assert.ok(!JSON.stringify(logs).includes('private-code'));
+  contents.close();
+  assert.equal(ipc.state(1).embedId, null);
+  await ipc.reload({}, { window: 1 });
+  assert.equal(views.length, 3, 'refresh recreates an embedded view that was destroyed');
+  assert.equal(views[2].webContents.urls.at(-1), 'https://hermes.mqj.cc.cd');
+  assert.notEqual(ipc.state(1).embedId, null);
+  await assert.rejects(ipc.reload({}, { window: 999 }));
   windows.emit('close', window1);
   assert.equal(embedded[0].disposed, true);
   assert.equal(contents.isDestroyed(), true);

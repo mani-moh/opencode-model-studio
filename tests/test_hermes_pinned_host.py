@@ -79,7 +79,7 @@ class PinnedHermesTests(unittest.TestCase):
         plugin = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(plugin)
         handlers, unloads = {}, []
-        ctx = types.SimpleNamespace(register_rpc=lambda name, fn: handlers.update({name: fn}), on_unload=unloads.append, register_tool=lambda **kwargs: None, register_command=lambda *args, **kwargs: None, get_config=lambda key, default=None: default)
+        ctx = types.SimpleNamespace(register_rpc=lambda name, fn: handlers.update({name: fn}), on_unload=unloads.append, register_tool=lambda **kwargs: None, register_command=lambda *args, **kwargs: None, register_skill=lambda *args, **kwargs: None, get_config=lambda key, default=None: default)
         original = rp._resolve_named_custom_runtime
         plugin.register(ctx)
         self.addCleanup(lambda: [callback() for callback in reversed(unloads)])

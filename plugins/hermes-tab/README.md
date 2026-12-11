@@ -8,6 +8,9 @@ Preserved behavior: the session panel launcher, Open Hermes command, draggable
 panel, Refresh Hermes button, per-window native view, `persist:hermes-tab`
 partition, OAuth popup navigation in the same view, and local DNS CONNECT relay.
 Refreshing returns to the Hermes Webapp entry URL without clearing its login.
+If its native view was destroyed, Refresh recreates it in the same persistent
+partition; a closed or unavailable window reports an error instead of succeeding
+without loading a page.
 
 The relay listens on an ephemeral `127.0.0.1` port and accepts HTTPS CONNECT on
 port 443. It uses system/TUN DNS first, then the original public DNS fallback.

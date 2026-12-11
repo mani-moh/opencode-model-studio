@@ -24,8 +24,8 @@ class PluginTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("test_model_studio_plugin", ROOT / "__init__.py")
         plugin = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(plugin)
-        handlers, unloads, tools = {}, [], {}
-        ctx = types.SimpleNamespace(register_rpc=lambda name, fn: handlers.update({name: fn}), on_unload=unloads.append, register_tool=lambda **kwargs: tools.update({kwargs["name"]: kwargs}), register_command=lambda *args, **kwargs: None, get_config=lambda key, default=None: default)
+        handlers, unloads, tools, skills = {}, [], {}, {}
+        ctx = types.SimpleNamespace(register_rpc=lambda name, fn: handlers.update({name: fn}), on_unload=unloads.append, register_tool=lambda **kwargs: tools.update({kwargs["name"]: kwargs}), register_command=lambda *args, **kwargs: None, register_skill=lambda name, path: skills.update({name: path}), get_config=lambda key, default=None: default)
         calls = []
         service = types.SimpleNamespace(host=types.SimpleNamespace(home=lambda: ROOT), call=lambda method, input, session_id=None, **kwargs: calls.append((method, session_id)) or {"ok": True}, cancel=lambda request_id, session_id=None: {"ok": True, "cancelled": True}, close=lambda: calls.append("closed"))
         with patch.object(plugin, "StudioService", return_value=service), patch.object(plugin, "install_routing", return_value=lambda: calls.append("routing restored")):
@@ -35,6 +35,7 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(calls, [("settingsGet", "authorized")])
         self.assertIn("refresh-models", tools)
         self.assertIn("add-provider", tools)
+        self.assertEqual(skills.get("opencode-local"), ROOT / "skills" / "opencode-local" / "SKILL.md")
         for callback in reversed(unloads):
             callback()
         self.assertIn("closed", calls)

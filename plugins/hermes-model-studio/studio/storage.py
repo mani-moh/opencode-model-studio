@@ -53,8 +53,6 @@ def file_lock(path, timeout=15):
     with os.fdopen(descriptor, "r+b", buffering=0) as handle:
         if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
             raise StoreError("state_error")
-        if os.fstat(handle.fileno()).st_size == 0:
-            handle.write(b"\0")
         deadline = time.monotonic() + timeout
         acquired = False
         try:

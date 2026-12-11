@@ -22,6 +22,7 @@ def register(ctx):
     bind_service(service)
     ctx.on_unload(dispose_routing)
     ctx.on_unload(service.close)
+    ctx.register_skill("opencode-local", Path(_ROOT) / "skills" / "opencode-local" / "SKILL.md")
 
     def call(params, *, session_id=None, **kwargs):
         return call_params(service, params, session_id=session_id, authorized=True)

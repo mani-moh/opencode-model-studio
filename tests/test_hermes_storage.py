@@ -1,5 +1,6 @@
 import concurrent.futures
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -27,6 +28,24 @@ class ProfileStoreTests(unittest.TestCase):
             list(executor.map(increment, range(60)))
         self.assertEqual(self.store.read(), {"count": 60})
         self.assertEqual(ProfileStore(self.root / "two").read(), {})
+
+    @unittest.skipUnless(os.name == "nt", "Windows byte-range locking")
+    def test_contended_empty_lock_retries_without_writing_locked_byte(self):
+        import msvcrt
+        from studio.storage import StoreError, file_lock
+        path = self.root / "empty.lock"
+        with path.open("w+b", buffering=0) as owner:
+            msvcrt.locking(owner.fileno(), msvcrt.LK_NBLCK, 1)
+            try:
+                with self.assertRaises(StoreError) as raised:
+                    with file_lock(path, timeout=0.03):
+                        self.fail("A second owner acquired the lock")
+                self.assertEqual(raised.exception.code, "state_busy")
+            finally:
+                owner.seek(0)
+                msvcrt.locking(owner.fileno(), msvcrt.LK_UNLCK, 1)
+        with file_lock(path, timeout=0.03):
+            self.assertTrue(path.exists())
 
     def test_failed_transaction_keeps_original_bytes(self):
         self.store.transaction(lambda state: state.update({"kept": {"unknown": True}}))

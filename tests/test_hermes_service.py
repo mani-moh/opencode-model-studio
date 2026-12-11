@@ -51,7 +51,8 @@ class ServiceTests(unittest.TestCase):
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
             futures = [executor.submit(self.service.call, "settingsUpdate", {"displayStyle": "name"}), executor.submit(self.service.call, "preferencesUpdate", {"favorites": ["kept"]})]
             for future in futures:
-                self.assertNotEqual(future.result().get("ok"), False)
+                result = future.result()
+                self.assertNotEqual(result.get("ok"), False, result)
         state = self.host.store().read()
         self.assertEqual(state["studio:settings:v1"]["displayStyle"], "name")
         self.assertEqual(state["studio:favorites:v1"], ["kept"])
