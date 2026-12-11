@@ -37,13 +37,13 @@ test("release archive contains the versioned runnable plugin, checksums and noti
   const revision = "a".repeat(40);
   const archive = packageRelease(f.root, f.output, revision);
   assert.equal(path.basename(archive), "opencode-model-studio-v1.0.0.tar.gz");
-  const entries = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" });
+  const entries = execFileSync("tar", ["-tzf", path.basename(archive)], { cwd: f.output, encoding: "utf8" });
   assert.match(entries, /opencode-model-studio\/dist\/server\/plugin\.mjs/);
   assert.match(entries, /opencode-model-studio\/LICENSES\/fixture\.txt/);
   assert.doesNotMatch(entries, /opencode\.jsonc|\.env|node_modules|\.git\//);
   const unpacked = path.join(f.root, "unpacked");
   fs.mkdirSync(unpacked);
-  execFileSync("tar", ["-xzf", archive, "-C", unpacked]);
+  execFileSync("tar", ["-xzf", path.basename(archive), "-C", "../unpacked"], { cwd: f.output });
   const extracted = path.join(unpacked, "opencode-model-studio");
   const manifest = JSON.parse(fs.readFileSync(path.join(extracted, "release.json"), "utf8"));
   assert.equal(manifest.version, "1.0.0");
@@ -71,7 +71,7 @@ test("built release imports both server and RPC entrypoints without a dependency
   const output = fs.mkdtempSync(path.join(os.tmpdir(), "studio-release-import-"));
   t.after(() => fs.rmSync(output, { recursive: true, force: true }));
   const archive = packageRelease(root, output, "a".repeat(40));
-  execFileSync("tar", ["-xzf", archive, "-C", output]);
+  execFileSync("tar", ["-xzf", path.basename(archive)], { cwd: output });
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from 'node:assert/strict';
     const server = await import('./index.js');

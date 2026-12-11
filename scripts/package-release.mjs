@@ -39,7 +39,7 @@ export function packageRelease(root, outputDirectory, revision) {
       .sort()
       .map(file => [file.replaceAll("\\", "/"), sha256(path.join(destination, file))]));
     fs.writeFileSync(path.join(destination, "release.json"), JSON.stringify({ version, revision, files }, null, 2) + "\n");
-    execFileSync("tar", ["-czf", archive, "-C", staging, "opencode-model-studio"]);
+    execFileSync("tar", ["-czf", path.basename(archive), "-C", path.basename(staging), "opencode-model-studio"], { cwd: outputDirectory });
     fs.writeFileSync(path.join(outputDirectory, "SHA256SUMS"), `${sha256(archive)}  ${path.basename(archive)}\n`);
     return archive;
   } finally {

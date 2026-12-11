@@ -18,6 +18,7 @@ First numbered public release. The package's historical private `2.0.0` label is
 
 - Repaired the legacy GUI harness to execute the current Solid renderer/store. Migrated all 16 obsolete failing cases and added endpoint UI coverage; no tests skipped.
 - Fixed standalone RPC packaging: extracted releases import both server and contract without installing dependencies.
+- Used relative archive paths so packaging also works with Git Bash's GNU tar on Windows.
 - Applied a compatible `glob` cancellation fix beneath the pinned SDK. Runtime audit has zero findings; 16 moderate and 1 high development-tree affected package remain documented, requiring SDK/tooling migration rather than an incompatible forced override.
 - Established a reproducible pinned Dubias scorer source and included OpenCode/jsonc-parser MIT notices.
 - Full build and typecheck pass; **114/114 tests pass**. See [release evidence](docs/RELEASE_1.0.0.md).

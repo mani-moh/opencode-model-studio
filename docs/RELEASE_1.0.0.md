@@ -25,6 +25,8 @@ The GUI harness executes the real installed Solid client runtime, store and rend
 
 Packaging uses an explicit source-file list, rejects invalid version/revision and missing build inputs, and excludes private configuration, dependencies, captures and backups. Each archive includes full notices and checksums. Source packaging is allowed only from a clean committed checkout. CI performs locked builds and synthetic verification on Windows and Linux; its remote results are recorded after publication.
 
+The first CI run passed Linux but exposed GNU tar interpreting a Windows `C:` archive path as a remote host. The same failure was reproduced locally with Git Bash's tar. Packaging and its tests now use relative archive paths; all three package checks then passed under GNU tar on Windows.
+
 ## Publication and installation
 
 Publication, remote CI and desktop installation evidence are recorded after those operations. The installation must use the same verified build, retain a recovery backup, preserve the configuration hash and check installed hashes and load logs. A source entry alone does not imply a live installation has changed.
