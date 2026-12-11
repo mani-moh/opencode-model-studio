@@ -1,0 +1,100 @@
+# Cheap black-box LLM fingerprinting: primary-source research
+
+Research date: 2026-12-11. Scope: public, read-only web/GitHub research; no installation, execution of downloaded code, endpoint probing, credentials, or private data. JSON was fetched and structurally counted, not evaluated as code. Repository/data existence and counts are verified below; statistical performance is attributed to its authors and was not reproduced.
+
+## Findings that affect the decision
+
+- Keep the existing Dubias integration as the inexpensive candidate-ranking method. Its current downloadable bank actually contains **83 distinct model IDs across 17 family labels**, but those are reference labels, not 83 independently authenticated checkpoints. Some detector classes deliberately group names.
+- CCFingerprint's **47 identity entries are matching/metadata rules**, not measured model reference fingerprints. Its knowledge/capability checks are useful behavioral diagnostics, not an exact identity catalog.
+- Tosea's reusable repository bundles **11 sample references**. The underlying One Token Is Enough paper reports a **165-model** census; the Zenodo dataset download exists, but its archive contents were not counted here. The web site's “167” coverage wording is not a verified downloadable count.
+- UnoRouter exists and adds broad endpoint-integrity checks, but its number detector mirrors Dubias. It does not supply independent corroborating identity evidence. Its wrapper is AGPL-3.0-only; the other four repositories reviewed are MIT, with Tosea sample data separately CC-BY-4.0.
+- No sampled behavior, tokenizer count, response name, latency pattern, or streaming shape proves the exact checkpoint or upstream vendor. “Consistent with reference,” “closest catalog candidate,” and “insufficient evidence” are defensible outputs.
+
+## Repositories, downloadable catalogs, and licenses
+
+All five GitHub repositories below returned public metadata and readable source. Pin listed commits for reproducibility; main/data branches are mutable.
+
+| Project | Snapshot inspected | License evidence | Downloadable coverage actually inspected |
+|---|---|---|---|
+| [unorouter/ai-model-verifier](https://github.com/unorouter/ai-model-verifier) | main `2cbae0d754b8bfed1f88398185294cf76ba15e1c` | [LICENSE](https://github.com/unorouter/ai-model-verifier/blob/2cbae0d754b8bfed1f88398185294cf76ba15e1c/LICENSE); README specifies AGPL-3.0-only. Vendored lmfpd has its own MIT notice. | [data manifest](https://raw.githubusercontent.com/unorouter/ai-model-verifier/data/manifest.json) reports 83 classes; fetched [bundle](https://raw.githubusercontent.com/unorouter/ai-model-verifier/data/bundle.fdbbae39f73cb86b.json) lists their IDs. Manifest reports 62 tokenizer classes. This is a mirror, not a separate experimental bank. README's 77-model sentence is stale relative to these data. |
+| [yiios/llm-api-purity-check](https://github.com/yiios/llm-api-purity-check) | `1cd453a32f04372fd23aab73f0c1db107de3b70e` | [MIT LICENSE](https://github.com/yiios/llm-api-purity-check/blob/1cd453a32f04372fd23aab73f0c1db107de3b70e/LICENSE) | [bank.generated.json](https://raw.githubusercontent.com/yiios/llm-api-purity-check/1cd453a32f04372fd23aab73f0c1db107de3b70e/data/bank.generated.json): `numeric.models.length = 38`, seven labels: gpt, claude, deepseek, gemini, qwen, kimi, zhipu. Downloaded JSON includes trained features/calibration, not just names. |
+| [ToseaAI/llm-fingerprint-detector](https://github.com/ToseaAI/llm-fingerprint-detector) | `94dc44686a553595581b6d06405c17f070df9b8d` | [MIT LICENSE](https://github.com/ToseaAI/llm-fingerprint-detector/blob/94dc44686a553595581b6d06405c17f070df9b8d/LICENSE); bundled references identify CC-BY-4.0 source | [sample JSON](https://raw.githubusercontent.com/ToseaAI/llm-fingerprint-detector/94dc44686a553595581b6d06405c17f070df9b8d/data/reference-fingerprints.sample.json): exactly 11 keys in `models`, protocol `bruckner-zenodo-2026`, 30 samples/cell declared. Counts are reconstructed from published distributions, not fresh first-party measurements. |
+| [Ikaleio/dubias](https://github.com/Ikaleio/dubias) | `6913114843149bbb7fee88e487f3a8dbd933fd17` | [MIT LICENSE](https://github.com/Ikaleio/dubias/blob/6913114843149bbb7fee88e487f3a8dbd933fd17/LICENSE) | [unified_bank.json](https://raw.githubusercontent.com/Ikaleio/dubias/6913114843149bbb7fee88e487f3a8dbd933fd17/data/unified_bank.json): 83 entries, 83 distinct `id` values, built 2026-12-08T16:48:54.050Z; three recommended queries, minimum 80 valid numbers. [Raw reference JSONL](https://raw.githubusercontent.com/Ikaleio/dubias/6913114843149bbb7fee88e487f3a8dbd933fd17/data/unified_reference.jsonl) exists in tree (~24.85 MB); contents not audited here. [Tokenizer JSON](https://raw.githubusercontent.com/Ikaleio/dubias/6913114843149bbb7fee88e487f3a8dbd933fd17/data/tokenizer_bank.json) contains 62 classes. |
+| [HoneyMeta/ccfingerprint](https://github.com/HoneyMeta/ccfingerprint) | `4dac13d5c0a04523d31396bdbc9fe42593c5e0c7` | [MIT LICENSE](https://github.com/HoneyMeta/ccfingerprint/blob/4dac13d5c0a04523d31396bdbc9fe42593c5e0c7/LICENSE) | [dataset.json](https://raw.githubusercontent.com/HoneyMeta/ccfingerprint/4dac13d5c0a04523d31396bdbc9fe42593c5e0c7/src/dataset.json): 47 identities, 20 knowledge items, 9 capability items, 5 self-declaration items, 1 behavior item. README explicitly says there are no bundled standard model fingerprints; collect your own official baseline. |
+
+Dubias family labels counted: claude, gemini, grok, gpt, glm, qwen, kimi, hunyuan, muse, mimo, step, deepseek, seed, minimax, openpangu, swe, ergo. Their presence does not independently verify those vendors' naming, release dates, or source authenticity.
+
+Tosea sample IDs counted: `mistralai/mistral-small-3.2-24b-instruct`, `moonshotai/kimi-k2`, `deepseek/deepseek-chat`, `meta-llama/llama-3.1-8b-instruct`, `qwen/qwen3-30b-a3b-instruct-2507`, `openai/gpt-4o`, `google/gemini-2.5-flash`, `z-ai/glm-4.5`, `anthropic/claude-sonnet-4.5`, `openai/gpt-4.1-mini`, `openai/gpt-4o-mini`.
+
+yiios's bank source metadata names `xqy2006/ModelTrace`, source commit `6cd4a8ff0f3f4e49d6d6969dd2fbadfa1569fde2`, path `data/unified_bank.json`, sync time 2026-11-12, build time 2026-10-09, merged_models 38 and local_models 20. These are provenance declarations within the artifact, not independently authenticated collection history. Its classifier even treats absent reference-source metadata as `official_direct`; that fallback should not be interpreted as evidence of first-party origin.
+
+## One Token Is Enough: actual original source versus Tosea's implementation
+
+Original author: Tomáš Bruckner. [Paper v1, arXiv:2607.10252](https://arxiv.org/html/2607.10252v1), dated 2026-07-11. This is the fingerprinting paper, not the similarly named diffusion-model paper.
+
+- [Dataset landing page](https://zenodo.org/records/21278557), DOI 10.5281/zenodo.21278557, explicitly CC-BY-4.0; [direct dataset ZIP](https://zenodo.org/records/21278557/files/pamela-publish-data.zip?download=1), listed 52.4 MB, MD5 `f2ce3fba3081f73e9908179fb2f061b6`.
+- [Author software landing page](https://zenodo.org/records/21278793), DOI 10.5281/zenodo.21278793, explicitly MIT; [direct code ZIP](https://zenodo.org/records/21278793/files/pamela-publish-code.zip?download=1), listed 63.7 kB, MD5 `d81de3b8ef5c0bca74fd7c2bdbb41a6b`.
+- Archive availability, listed sizes/checksums, and licenses were verified on the landing pages. Neither ZIP was unpacked or executed; **165 is the paper's experimental count**, not a verified archive count in this investigation.
+- Paper protocol: 10 tasks × four languages = 40 cells; repeated short one-word questions, fixed system instruction, temperature 1, 16-token completion cap, optional reasoning disabled. Outputs can consume one to six tokens; “one token” does not mean exactly one billed token per API call.
+- Paper reports 165 models, 19 family labels, 53 serving providers, 326,047 responses, 23.3M input tokens and 1.16M output tokens for $34.44. These are historical study observations, not current price guarantees.
+- Paper's split-half experiment reports equal error rate 10.6% for eight cells, 9.5% for 16, 7.3% for all 40. At 15 repetitions/cell this means approximately 120, 240, or 600 target requests respectively, plus reference enrollment if needed. Eight-cell trial results are not a guarantee for a different hand-selected eight-cell battery.
+- Cross-provider verification is worse: paper reports AUC 0.880 versus 0.971 same-mix; ten of 34 same-model provider pairs exceed its impostor-tail criterion. Family classification is only 59.5% leave-one-out, not near-perfect exact-model identification.
+- Mandatory hidden-reasoning endpoints are excluded by the paper. Its discussion explicitly leaves a dedicated paraphrase-invariance experiment to future work. Claims that innocent paraphrases cannot be detected or gamed by gateways are stronger than demonstrated evidence.
+
+[Tosea README](https://github.com/ToseaAI/llm-fingerprint-detector/blob/94dc44686a553595581b6d06405c17f070df9b8d/README.md) describes an independent implementation, not affiliation with the original author. It uses English/Chinese probes and paraphrases, temperature 1, cap 16, at least ten valid samples in shared cells, and mean Jensen–Shannon divergence. Its sample data protocol differs from its live protocol; README says comparisons must flag `protocolMismatch` and remain indicative. Its threshold bands (0.25/0.35) are implementation choices informed by study distances, not independent validation of exact identity.
+
+[Adapter source](https://github.com/ToseaAI/llm-fingerprint-detector/blob/94dc44686a553595581b6d06405c17f070df9b8d/src/adapter.ts) tries reasoning-disable variants, then a bare request, then a 1024-token post-reasoning fallback. A nonempty answer after a parameter is accepted does not prove reasoning actually stopped. Post-reasoning samples are a distinct protocol, outside the paper's direct-answer validation.
+
+## Required controls, request budgets, and honest cost estimates
+
+| Method | Necessary endpoint access/controls | Approximate target request budget | What the result can support |
+|---|---|---|---|
+| Dubias numeric distributions | Obtain raw model-generated lists of roughly 300 integers in 1–355; no tools/RNG; align prompts and serving parameters with references; enough completion budget. README supports Chat Completions, Responses, Messages, with SSE default. Manual pasted replies also work. | Three normal generations per pass; retries or extra rounds increase this. Each accepted reply needs at least 80 integers. | Closest candidate within bank. Unknown models still get a nearest entry; grouped versions can be intrinsically inseparable. |
+| yiios numeric distribution | Same basic list-generation channel; local classifier and bundled bank. Its source generates lengths 292–332 and rejects short, degenerate, or near-duplicate sequences. | Three normal generations for the fingerprint check; full CLI audit adds unrelated checks. | Statistical model/family compatibility with rejection/provenance guards; not cryptographic identity. |
+| Single-token distribution / Tosea | System and user prompts, temperature 1, token cap, reasoning controls; repeated independent samples; trusted reference with same protocol. No logits needed. | Paper: ~120/240/600 target calls for 8/16/40 × 15. Tosea example: 8 × 25 = 200; strict 16 × 25 = 400. Adapter probes/retries are extra. Trusted enrollment approximately doubles generation volume for a fresh pair. | Behavioral consistency against enrolled reference; mismatch cannot distinguish a model swap from prompt/serving changes. |
+| Tokenizer usage signatures | Usage input-token counts for chosen fixed strings, fixed chat wrapper/system/tools, trusted comparable reference. | Dubias optional probe: about 12 extra short calls per README. | Tokenizer-family/serving-wrapper clues. Shared tokenizers collide; reported usage can be rewritten. |
+| CCFingerprint | Raw answers to knowledge/capability questions and local answer key; API metadata and same-protocol official baseline for its token-count comparisons. | README: roughly 17 quick or 31 full requests, plus default three canary calls; runs multiply counts. Actual selected dataset can differ. | Capability/knowledge/metadata anomalies and drift. No measured identity bank included. |
+| Streaming/envelope observations | Access to actual SSE timing/chunks, response headers, model/usage fields; buffered text alone is insufficient. | Can reuse an existing streamed response; dedicated audits add a generation. | Transport behavior and declared metadata only. |
+
+Cost formula, excluding request/minimum fees: `USD = (billed_input_tokens × input_USD_per_million + billed_output_tokens × output_USD_per_million) / 1,000,000`, including billed hidden reasoning, retries, and enrollment. Request count alone is not price.
+
+Illustrative assumptions, **not measurements or vendor quotes**:
+
+- Numeric three-call run at 300 input tokens and 900 output tokens/call: 900 input + 2,700 output total. At $1/$5 per million input/output, cost is $0.0144; at $5/$25 it is $0.072. Actual integer tokenization and reasoning can change this substantially.
+- 120 short-answer calls at 70 input and three billed output tokens each: 8,400 input + 360 output. At $1/$5 cost is $0.0102; at $5/$25 it is $0.051. At 200 calls under the same assumption: $0.017 or $0.085. Reference collection adds comparable cost.
+- Therefore “fewer calls” and “cheaper” are not interchangeable. Numeric generation saves request/latency overhead but produces longer outputs. A free-tier request quota may make 120–400 probes unsuitable even if token cost is tiny.
+
+## Why the checks cannot establish exact identity
+
+Closed-set scores normalize across the candidates supplied. They do not express the probability that the real model exists in the bank or that the reference's label is correct. In UnoRouter's mirrored bundle, ID `gpt-6-astra` has display name `gpt-6-astra/6.1-sol`: that is an explicit grouped class, not independent exact-version resolution.
+
+System instructions, model updates, quantization, sampling policy, reasoning effort, safety layers, routing mixtures, caching, and tokenization affect observations. A trusted baseline collected with the same protocol/time window reduces ambiguity but does not remove it. A provider aware of a public test can selectively route it or imitate limited output distributions; none of these methods is hardware attestation.
+
+Tokenizer equality is not model equality. A fixed token-count difference is compatible with wrapper changes, but does not uniquely prove injected malicious instructions. Variable token counts can result from dynamic wrappers as well as model/tokenizer changes. CCFingerprint's stronger README interpretations should be treated as heuristics.
+
+Self-reported identity, response `model`, headers, and response IDs are provider-controlled. Passing logic questions establishes task performance, not exact weights. Knowing recent events does not uniquely establish training cutoff, and can also reflect retrieval or extra context. Signature roundtrip acceptance/rejection tests endpoint behavior; a gateway can mimic validation, and the test does not uniquely bind the visible answer to a checkpoint.
+
+SSE buffering or a burst of chunks is compatible with a gateway/network buffer. Non-streaming rejection is compatible with a protocol requirement. Neither establishes substitution or a vendor. **No experiment in this research tested a streaming hypothesis**; prior suggestions that switching streaming exposes identity remain unverified.
+
+## Recommendation for this workspace's existing plugin
+
+Read-only inspection found an existing integration in `plugins/local-model-info/src/gui/services/detector.ts`: imported Dubias challenge/scoring code, three challenges, cached detector metadata with integrity checks, and calls through `StudioRpc.generateText`. It currently downloads from `https://mani-moh.github.io/dubias/data`, a different origin from the upstream project reviewed above. This research did not establish ownership, synchronization, or provenance of that mirror. The CCFingerprint service already bundles/fetches its dataset and runs questions through the same text-generation RPC.
+
+1. Retain Dubias as the initial three-generation candidate ranking; show bank version/source, candidate grouping, and unknown/insufficient states. Do not turn a high closed-set score into “verified exact model.” Count the actually loaded bank rather than hardcoding upstream counts.
+2. Keep CCFingerprint results described as knowledge/capability consistency. Its 47 metadata rules must not appear as 47 enrolled fingerprints. Likewise, an ad hoc style reference is only a local behavioral reference until validated.
+3. Prefer refreshing/establishing provenance for the existing reference data over adding another near-duplicate numeric classifier. yiios has a smaller 38-entry bank and overlapping source lineage. UnoRouter mirrors Dubias and adds AGPL obligations if incorporating its wrapper; using those methods is not independent confirmation.
+4. For a disputed claimed model, optionally collect a fresh trusted reference and compare identical protocols. Tosea offers an alternative low-output statistical method with explicit uncertainty, but it requires hundreds of calls and more parameter control. It is not the cheapest default on all quotas/pricing.
+5. Before adopting the single-token method, establish whether the plugin's RPC can pin system prompt, temperature, completion cap, and reasoning settings. The inspected call sends only prompt/model/variant; that does not establish the controls needed by the paper. A “minimal” variant is not evidence of the exact sampling protocol. If controls are unavailable, return unsupported/indicative rather than transferring paper error rates.
+6. Preserve metadata/stream observations as separate evidence where available. Do not infer identity from throughput, chunk cadence, or a streaming-only error. Keep calls local to the user's chosen endpoint; no third-party verifier service needs keys or prompts. Dubias's website defaults to a proxy per its README, so that website default is inappropriate for this local-only research/integration constraint.
+
+No plugin changes were made. No OpenCode SDK/API compatibility claim or implementation recommendation beyond these observed constraints was tested.
+
+## Additional primary source worth considering later
+
+[LLMmap original USENIX Security paper](https://www.usenix.org/system/files/conference/usenixsecurity25/sec25cycle1-prepub-469-pasquini.pdf) presents active fingerprinting using engineered query/response traces and a learned inference model. [Author paper on arXiv](https://arxiv.org/html/2407.15847v4) distinguishes closed/open-set settings. It is relevant to low-query identification, but trained classifier maintenance and catalog freshness are additional work. Its downloadable current catalog, licensing, and actual model coverage were not verified in this pass, so it is not recommended as a drop-in replacement.
+
+## Verification boundaries
+
+Verified: public repository existence; repository license text; pinned JSON structures/counts; UnoRouter published manifest/bundle; original paper content and Zenodo download listings; limited existing-plugin source observations. Counts mean artifact entries and not independently validated real models. No 167+ measured/downloadable coverage claim is established here.
+
+Not checked: executing any project, live API accuracy, cost/latency measurements, whole-repository security/privacy audit, independent authenticity of model labels, unpacked Zenodo coverage, mirror ownership, binary detector decoding/hash reproduction, or legal compatibility of any intended distribution. MIT notices and CC-BY attribution must remain with reused material; importing the AGPL wrapper requires a separate licensing decision. Main branches and data branches can change after this date.

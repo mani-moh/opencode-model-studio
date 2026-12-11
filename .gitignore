@@ -1,0 +1,34 @@
+# Local configuration, credentials, captured responses and recovery copies
+/opencode.jsonc*
+/.plugin-backups/
+/.superpowers/
+/ai-free-dashboard/
+/*.fingerprint.json
+/*.md
+!/README.md
+!/CONTRIBUTING.md
+!/SECURITY.md
+!/THIRD_PARTY_NOTICES.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+*.bak
+node_modules/
+dist/
+graphify-out/
+/tests/artifacts/
+/plugins/local-model-info/gui-experimental.cjs
+
+# Historical local notes: retain locally, publish reviewed replacements
+/docs/MODEL_STUDIO_ROADMAP.md
+/docs/VERIFICATION_METHODS.md
+/docs/verification-methods.html
+/docs/model-studio-tutorial.html
+/docs/superpowers/
+/plugins/local-model-info/README.md
+/plugins/local-model-info/RECOVERY.md
+/scripts/verify-model-info.mjs
+/scripts/create-model-info-browser-check.mjs
