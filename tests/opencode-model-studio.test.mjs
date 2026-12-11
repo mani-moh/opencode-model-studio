@@ -408,7 +408,7 @@ test("Model Studio dialog stylesheet opts back into pointer-events inside OpenCo
   assert.match(css, /\.ms-root,\s*dialog\.ms-studio-dialog\s*\{[^}]*pointer-events:\s*auto;/s);
 });
 
-test("generateText surfaces sanitized AIError reason.body details and retries on instructions_required", async () => {
+test("generateText classifies AIError reason.body without exposing its text and retries on instructions_required", async () => {
   let registeredHandlers = null;
   let calls = [];
   let mode = "body";
@@ -465,6 +465,7 @@ test("generateText surfaces sanitized AIError reason.body details and retries on
   });
   assert.equal(errRes.ok, false);
   assert.equal(errRes.error.status, 400);
+  assert.equal(errRes.error.hint, "unsupported_parameter");
   assert.match(errRes.error.detail, /Unsupported parameter/);
   assert.doesNotMatch(errRes.error.detail, /sk-secret/);
 
@@ -478,4 +479,119 @@ test("generateText surfaces sanitized AIError reason.body details and retries on
   assert.equal(okRes.text, "42");
   assert.equal(calls.length, 2);
   assert.ok(calls[1].system);
+});
+
+async function generationHarness(t, generate) {
+  let handlers;
+  const backend = makeMemoryStorage();
+  const cleanup = await plugin.setup({
+    storage: backend,
+    rpc: { async register(_def, registered) { handlers = registered; } },
+    experimental: { generate: { text: generate } },
+  });
+  t.after(cleanup);
+  return handlers;
+}
+
+test("generateText withholds reflected secrets and prompts from failure responses and new records", async (t) => {
+  const secret = "private key with / spaces + punctuation";
+  const prompt = "private probe content sentinel";
+  const payload = `${secret} ${encodeURIComponent(secret)} ${Buffer.from(secret).toString("base64")} ${prompt}`;
+  const errors = [
+    { reason: { body: JSON.stringify({ error: { message: payload } }) } },
+    { body: payload },
+    { responseBody: `<html>${payload}</html>` },
+    { rawBody: `{malformed JSON ${payload}` },
+    { cause: { body: payload } },
+    { cause: { responseBody: payload } },
+    { cause: { rawBody: payload } },
+    { reason: { message: payload } },
+    { data: { error: { message: payload } } },
+    new Error(payload),
+    { cause: new Error(payload) },
+    { message: `Unsupported parameter: ${payload}`, status: 400 },
+  ];
+  let thrown;
+  const handlers = await generationHarness(t, async () => { throw thrown; });
+  const model = { providerID: "test", id: "model" };
+  const ref = JSON.stringify([model.providerID, model.id]);
+  for (const error of errors) {
+    thrown = error;
+    const result = await handlers.generateText({ prompt, model });
+    assert.equal(result.ok, false);
+    const serialized = JSON.stringify(result);
+    for (const sensitive of [secret, encodeURIComponent(secret), Buffer.from(secret).toString("base64"), prompt]) {
+      assert.equal(serialized.includes(sensitive), false, "generation failure must not reflect private input");
+    }
+    assert.ok(result.error.detail, "unknown errors still need a safe explanation");
+    await handlers.verificationSave({ ref, entry: {
+      providerID: model.providerID, modelID: model.id, decision: "failed",
+      errorStage: "model", errorMessage: result.error.detail,
+    } });
+    const saved = JSON.stringify(await handlers.verificationList());
+    assert.equal(saved.includes(prompt), false);
+    assert.equal(saved.includes(secret), false);
+  }
+});
+
+test("generateText emits only known diagnostic labels and valid HTTP statuses", async (t) => {
+  let thrown;
+  const handlers = await generationHarness(t, async () => { throw thrown; });
+  const input = { prompt: "probe", model: { providerID: "test", id: "model" } };
+  for (const reason of ["metadata-secret-sentinel", { _tag: "metadata-secret-sentinel" }]) {
+    thrown = {
+      _tag: { secret: "metadata-secret-sentinel" }, name: "metadata-secret-sentinel", reason,
+      cause: { name: "metadata-secret-sentinel", status: "metadata-secret-sentinel" },
+    };
+    const result = await handlers.generateText(input);
+    assert.equal(JSON.stringify(result).includes("metadata-secret-sentinel"), false);
+    for (const key of ["tag", "name", "reason", "causeName", "causeStatus"]) {
+      assert.equal(result.error[key], undefined);
+    }
+  }
+  for (const status of [true, null, "", " 503 ", 99, 600, 503.5, Infinity, "503 secret", { valueOf: () => 503 }]) {
+    thrown = { status, cause: { status } };
+    const result = await handlers.generateText(input);
+    assert.equal(result.error.status, undefined, `reject status ${String(status)}`);
+    assert.equal(result.error.causeStatus, undefined);
+  }
+  thrown = { _tag: "ModelNotFoundError", name: "ClientError", reason: "provider", status: "404", cause: { name: "TypeError", status: 503 } };
+  const result = await handlers.generateText(input);
+  assert.equal(result.error.tag, "ModelNotFoundError");
+  assert.equal(result.error.name, "ClientError");
+  assert.equal(result.error.reason, "provider");
+  assert.equal(result.error.causeName, "TypeError");
+  assert.equal(result.error.status, 404);
+  assert.equal(result.error.causeStatus, 503);
+});
+
+test("generateText keeps actionable categories and bounds a failed instructions retry", async (t) => {
+  let thrown;
+  let calls;
+  const handlers = await generationHarness(t, async () => { calls++; throw thrown; });
+  const cases = [
+    ["Use /v1/responses instead of chat/completions", "responses_api_required", /\/v1\/responses/],
+    ["Unsupported reasoning_effort", "reasoning_unsupported", /reasoning/i],
+    ["Instructions are required", "instructions_required", /instructions/i],
+    ["stream must be true", "stream_required", /stream/i],
+    ["requires tools", "tools_required", /tools/i],
+    ["insufficient balance", "billing_required", /billing|quota/i],
+    ["rate limit exceeded", "rate_limited", /rate.limit/i],
+    ["request timed out", "timeout", /timed out/i],
+    ["invalid API key", "auth_failed", /authentication/i],
+    ["unknown model", "not_found", /not found/i],
+    ["service unavailable", "server_error", /server error/i],
+    ["Unsupported parameter", "unsupported_parameter", /Unsupported parameter/],
+  ];
+  for (const [message, hint, detail] of cases) {
+    calls = 0;
+    thrown = { _tag: "AIError", reason: { _tag: "InvalidRequest", http: { status: 400 }, body: JSON.stringify({ error: { message: `${message}; private-auth-value` } }) } };
+    const result = await handlers.generateText({ prompt: "probe", model: { providerID: "test", id: "model" } });
+    assert.equal(result.error.hint, hint);
+    assert.match(result.error.detail, detail);
+    assert.equal(result.error.tag, "AIError");
+    assert.equal(result.error.reason, "InvalidRequest");
+    assert.equal(JSON.stringify(result).includes("private-auth-value"), false);
+    assert.equal(calls, hint === "instructions_required" ? 2 : 1);
+  }
 });

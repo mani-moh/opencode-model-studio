@@ -33,20 +33,8 @@ function parseJsonErrorMessage(raw: string): string | undefined {
   }
 }
 
-function sanitizeErrorDetail(raw: string): string | undefined {
-  const cleaned = raw
-    .replace(/<[^>]+>/g, " ")
-    .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [redacted]")
-    .replace(/\b(sk|ak|pk|aa)_[A-Za-z0-9_\-]{8,}\b/gi, "[redacted]")
-    .replace(/\bsk-[A-Za-z0-9_\-]{8,}\b/gi, "[redacted]")
-    .replace(/([?&](?:api_?key|key|token|secret)=)[^&\s]+/gi, "$1[redacted]")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!cleaned) return undefined;
-  return cleaned.length > 180 ? `${cleaned.slice(0, 177)}...` : cleaned;
-}
-
-function extractUpstreamErrorDetail(error: any): string | undefined {
+// Upstream text is private classifier input, never RPC output, even after pattern-based redaction.
+function extractUpstreamErrorMessage(error: any): string | undefined {
   const bodies = [
     error?.reason?.body,
     error?.body,
@@ -58,9 +46,8 @@ function extractUpstreamErrorDetail(error: any): string | undefined {
   ];
   for (const body of bodies) {
     if (typeof body === "string" && body.trim()) {
-      const fromJson = parseJsonErrorMessage(body);
-      if (fromJson) return sanitizeErrorDetail(fromJson);
-      return sanitizeErrorDetail(body);
+      const bounded = body.slice(0, 8192);
+      return parseJsonErrorMessage(bounded) ?? bounded;
     }
   }
   const messages = [
@@ -71,11 +58,39 @@ function extractUpstreamErrorDetail(error: any): string | undefined {
   ];
   for (const msg of messages) {
     if (typeof msg === "string" && msg.trim()) {
-      const fromJson = parseJsonErrorMessage(msg);
-      return sanitizeErrorDetail(fromJson ?? msg);
+      const bounded = msg.slice(0, 8192);
+      return parseJsonErrorMessage(bounded) ?? bounded;
     }
   }
   return undefined;
+}
+
+const ERROR_DETAILS: Record<string, string> = {
+  responses_api_required: "Endpoint requires /v1/responses instead of /v1/chat/completions. Check the provider protocol.",
+  reasoning_unsupported: "Provider rejected the reasoning settings. Choose a supported reasoning effort.",
+  instructions_required: "Endpoint requires system instructions; the instructions retry did not complete.",
+  stream_required: "Endpoint requires streaming responses. This generation route could not complete the request.",
+  tools_required: "Model requires tools. Use a model that supports plain text probes.",
+  billing_required: "Provider billing or quota is exhausted. Check the provider account.",
+  rate_limited: "Provider rate limit reached. Wait before retrying.",
+  timeout: "Provider request timed out or was cancelled. Retry when the provider is available.",
+  auth_failed: "Provider authentication failed. Check its local credentials.",
+  not_found: "Model not found on the provider. Refresh models and check the selection.",
+  server_error: "Upstream provider server error. Retry later.",
+  unsupported_parameter: "Unsupported parameter in the generation request. Check the provider's supported settings.",
+};
+
+const SAFE_ERROR_LABELS = new Set([
+  "Error", "TypeError", "AbortError", "TimeoutError", "ClientError", "AIError",
+  "ModelNotFoundError", "ProviderNotFoundError", "UnsupportedModelError",
+  "Generate.ModelNotFoundError", "Generate.ProviderNotFoundError", "Generate.UnsupportedModelError",
+  "InvalidRequest", "Transport", "provider",
+]);
+
+function httpStatus(value: unknown): number | undefined {
+  if (typeof value !== "number" && !(typeof value === "string" && /^\d{3}$/.test(value))) return undefined;
+  const status = Number(value);
+  return Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined;
 }
 
 function classifyErrorHint(error: any, detail?: string): string | undefined {
@@ -90,6 +105,7 @@ function classifyErrorHint(error: any, detail?: string): string | undefined {
     error?.cause?.message,
   ]
     .filter((v) => typeof v === "string" && v.trim())
+    .map((v) => v.slice(0, 8192))
     .join(" ");
   if (/\/v1\/responses|responses api|does not support.*chat\/completions|不支持.*chat\/completions/i.test(combined)) {
     return "responses_api_required";
@@ -111,16 +127,21 @@ function classifyErrorHint(error: any, detail?: string): string | undefined {
   if (/timeout|timed out|abort/i.test(combined)) return "timeout";
   if (/unauthoriz|invalid.*key|authentication|forbidden/i.test(combined)) return "auth_failed";
   if (/not found|does not exist|unknown model/i.test(combined)) return "not_found";
-  const status = Number(
+  if (/unsupported.*parameter|unknown.*parameter|unrecognized.*parameter|parameter.*not supported/i.test(combined)) {
+    return "unsupported_parameter";
+  }
+  const status = httpStatus(
     error?.status ??
       error?.statusCode ??
       error?.http?.status ??
       error?.reason?.http?.status ??
+      error?.response?.status ??
       error?.cause?.status ??
       error?.cause?.statusCode ??
-      error?.cause?.http?.status,
+      error?.cause?.http?.status ??
+      error?.cause?.response?.status,
   );
-  if ((Number.isFinite(status) && status >= 500) || /bad gateway|service unavailable|overloaded/i.test(combined)) {
+  if ((status !== undefined && status >= 500) || /bad gateway|service unavailable|overloaded/i.test(combined)) {
     return "server_error";
   }
   return undefined;
@@ -298,7 +319,7 @@ const plugin = {
           try {
             return await runGenerate(false);
           } catch (firstError: any) {
-            const firstDetail = extractUpstreamErrorDetail(firstError);
+            const firstDetail = extractUpstreamErrorMessage(firstError);
             if (classifyErrorHint(firstError, firstDetail) === "instructions_required") {
               return await runGenerate(true);
             }
@@ -306,30 +327,32 @@ const plugin = {
           }
         } catch (error: any) {
           const failure: Record<string, unknown> = {};
-          if (error?._tag) failure.tag = error._tag;
-          if (error?.name) failure.name = error.name;
-          if (typeof error?.reason === "string") failure.reason = error.reason;
-          else if (error?.reason?._tag) failure.reason = error.reason._tag;
-          if (error?.cause?.name) failure.causeName = error.cause.name;
-          const status = Number(
+          for (const [key, value] of [
+            ["tag", error?._tag],
+            ["name", error?.name],
+            ["reason", typeof error?.reason === "string" ? error.reason : error?.reason?._tag],
+            ["causeName", error?.cause?.name],
+          ]) {
+            if (typeof value === "string" && SAFE_ERROR_LABELS.has(value)) failure[key] = value;
+          }
+          const status = httpStatus(
             error?.status ??
               error?.statusCode ??
               error?.http?.status ??
               error?.reason?.http?.status ??
               error?.response?.status,
           );
-          if (Number.isFinite(status) && status > 0) failure.status = status;
-          const causeStatus = Number(
+          if (status !== undefined) failure.status = status;
+          const causeStatus = httpStatus(
             error?.cause?.status ??
               error?.cause?.statusCode ??
               error?.cause?.http?.status ??
               error?.cause?.response?.status,
           );
-          if (Number.isFinite(causeStatus) && causeStatus > 0) failure.causeStatus = causeStatus;
-          const detail = extractUpstreamErrorDetail(error);
-          if (detail) failure.detail = detail;
-          const hint = classifyErrorHint(error, detail);
+          if (causeStatus !== undefined) failure.causeStatus = causeStatus;
+          const hint = classifyErrorHint(error, extractUpstreamErrorMessage(error));
           if (hint) failure.hint = hint;
+          failure.detail = (hint && ERROR_DETAILS[hint]) || "Provider request failed. Check the provider settings and retry.";
           return { ok: false, error: failure };
         }
       },

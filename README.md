@@ -4,7 +4,7 @@ A desktop plugin for browsing models, managing providers, comparing published me
 
 This repository contains the existing implementation and its improvement plan. It is an early public baseline, not a claim that fingerprinting proves the identity of a remote model.
 
-Known baseline results (2026-12-11): typecheck, staged build/import smoke check and all 9 unified tests pass. The full historical suite passes 82/99: 16 GUI harness failures reject the current bundle's `solid-js/store` import, and one error-redaction regression exposes a synthetic credential sentinel. Fixing that redaction regression is the first product priority. Avoid sharing upstream diagnostic text until reviewed; pattern-based sanitization is not a guarantee that arbitrary credentials are removed.
+Current source results (2026-12-11): build, typecheck and all 12 unified tests pass. The full historical suite passes 86/102; the remaining 16 GUI harness failures reject the current bundle's `solid-js/store` import. The generation error-redaction regression is fixed in source: RPC failures return fixed actionable explanations and validated metadata rather than upstream text. See [verification evidence](docs/ERROR_REDACTION_VERIFICATION.md). A live installation is a separate step.
 
 ## Current capabilities
 

@@ -2,7 +2,7 @@
 
 Do not put credentials, prompts, responses or raw provider error bodies into public issues. Include a sanitized error, plugin/desktop version, endpoint protocol and minimal synthetic reproduction instead.
 
-Known baseline limitation (2026-12-11): an existing regression test shows that the recent upstream error-detail path does not remove an arbitrary synthetic credential sentinel. Common key-pattern redaction is insufficient to guarantee removal of every credential or reflected request value. Do not share diagnostic text without review. The improvement plan puts this fix ahead of further transport work.
+Generation error handling (source fix, 2026-12-11): upstream bodies and messages are private classifier inputs. RPC failures return fixed explanations, known diagnostic labels and validated HTTP statuses. Arbitrary upstream wording is withheld because common key-pattern redaction cannot guarantee removal of credentials or reflected request content. Unknown failures retain a generic explanation. This protects newly generated failures; existing stored records are preserved, and installations running the earlier build still need updating.
 
 For a sensitive report, use GitHub private vulnerability reporting if the repository offers it. Otherwise describe only that a private reporting channel is needed; do not disclose the vulnerability publicly.
 

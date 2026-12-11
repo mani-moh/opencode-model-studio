@@ -39,6 +39,8 @@ Exit: a public repository with a reproducible baseline, explicit limitations, no
 
 First fix the error-detail redaction regression without losing actionable failure reasons. Trace every caller and ensure arbitrary configured credentials, authorization values and reflected request data cannot reach browser diagnostics or persisted verification records. The existing failing sentinel check must pass, along with coverage for the new upstream-detail behavior.
 
+Source fix completed 2026-12-11: generation RPC failures use fixed actionable explanations, exact known labels and validated HTTP statuses. The sentinel regression and new reflected-content tests pass; build/typecheck pass; full suite is 86/102 with only the 16 existing GUI harness failures. See [verification evidence](ERROR_REDACTION_VERIFICATION.md). Live installation and examination of historical diagnostics remain separate from this source fix.
+
 First capture one bounded live failure from the configured provider using the existing sanitized diagnostics. Confirm the actual required protocol and parameters. Do not assume that HTTP 400 means streaming is required.
 
 Inspect the current host generation contract before choosing direct HTTP. If direct transport is necessary, design it around the configured endpoint, credentials, headers, model and variant. Preserve managed-provider fallback without silently substituting another route after a failed check.
