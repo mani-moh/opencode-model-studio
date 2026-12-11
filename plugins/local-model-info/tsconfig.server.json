@@ -13,6 +13,6 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["src/shared/**/*.ts", "src/server/**/*.ts"],
+  "include": ["src/shared/**/*.ts", "src/server/**/*.ts", "src/hermes/core.ts", "src/hermes/core-cli.ts"],
   "exclude": ["src/gui/**/*", "node_modules", "dist"]
 }

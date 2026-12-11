@@ -226,68 +226,6 @@ export function SettingsPageView(props: {
 
             <props.ctx.ui.SettingsSection title="Model Verification (Dubias + CCFingerprint)">
               <props.ctx.ui.SettingsRow
-                id="ms-auto-verify-free"
-                title="Auto-verify confirmed free models"
-                description="Automatically queue background identity checks for confirmed $0/free models."
-              >
-                <props.ctx.ui.Switch
-                  label="Auto-verify confirmed free models"
-                  hideLabel
-                  checked={settings().autoVerifyFree}
-                  onChange={(checked) => void patchSetting({ autoVerifyFree: checked })}
-                />
-              </props.ctx.ui.SettingsRow>
-
-              <props.ctx.ui.SettingsRow
-                id="ms-auto-verify-concurrency"
-                title="Background check concurrency"
-                description="Maximum number of simultaneous verification checks."
-              >
-                <props.ctx.ui.Select<string>
-                  label="Background check concurrency"
-                  value={String(settings().autoVerifyConcurrency)}
-                  options={[
-                    { value: "1", label: "1 at a time" },
-                    { value: "2", label: "2 concurrent" },
-                    { value: "3", label: "3 concurrent" },
-                    { value: "4", label: "4 concurrent" },
-                  ]}
-                  onChange={(value) => void patchSetting({ autoVerifyConcurrency: Number(value) })}
-                />
-              </props.ctx.ui.SettingsRow>
-
-              <props.ctx.ui.SettingsRow
-                id="ms-auto-verify-stale"
-                title="Verification expiry window"
-                description="Re-check auto-verified models after this many days."
-              >
-                <props.ctx.ui.Select<string>
-                  label="Verification expiry window"
-                  value={String(settings().autoVerifyStaleDays)}
-                  options={[
-                    { value: "7", label: "7 days" },
-                    { value: "14", label: "14 days" },
-                    { value: "30", label: "30 days" },
-                    { value: "90", label: "90 days" },
-                  ]}
-                  onChange={(value) => void patchSetting({ autoVerifyStaleDays: Number(value) })}
-                />
-              </props.ctx.ui.SettingsRow>
-
-              <props.ctx.ui.SettingsRow
-                id="ms-auto-verify-config-zero"
-                title="Treat unverified $0 config defaults as free"
-                description="Off by default to avoid accidentally sending paid models to background verification."
-              >
-                <props.ctx.ui.Switch
-                  label="Treat unverified $0 config defaults as free"
-                  hideLabel
-                  checked={settings().autoVerifyAllowConfigZero}
-                  onChange={(checked) => void patchSetting({ autoVerifyAllowConfigZero: checked })}
-                />
-              </props.ctx.ui.SettingsRow>
-
-              <props.ctx.ui.SettingsRow
                 id="ms-clear-verifications"
                 title="Verification database"
                 description={`${verificationCount().toLocaleString()} model record(s) persisted in server storage.`}

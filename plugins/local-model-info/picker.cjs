@@ -221,7 +221,6 @@ async function loadCurrentDetector(signal) {
 
 const VERIFY_DB_KEY = 'local-model-info:verification-db:v1';
 const VERIFY_DB_LIMIT = 500;
-const VERIFY_STALE_MS = 30 * 24 * 60 * 60 * 1000;
 
 function loadVerificationDb() {
   try {
@@ -295,25 +294,6 @@ async function verifyModelCore(session, model) {
   })();
   activeVerifications.set(key, task);
   return task;
-}
-
-function scheduleFreeChecks(session, models, onDone) {
-  const due = model => {
-    if (!isFreeModel(model)) return false;
-    const entry = getVerificationDb()[modelRef(model)];
-    if (!entry || entry.free !== true) return true;
-    const age = Date.now() - (entry.checkedAt ?? 0);
-    if (age > VERIFY_STALE_MS) return true;
-    return entry.decision === 'failed' && (entry.attempts ?? 0) < 3 && age > 60 * 60 * 1000;
-  };
-  const queue = models.filter(due).sort((a, b) => (b.providerID === 'openrouter') - (a.providerID === 'openrouter'));
-  const workers = [0, 1].map(async () => {
-    while (queue.length) {
-      const model = queue.shift();
-      try { await verifyModelCore(session, model); } catch {} finally { onDone?.(model); }
-    }
-  });
-  return Promise.all(workers);
 }
 
 async function loadFreshDetector(signal) {
@@ -1126,7 +1106,6 @@ function openPicker(ctx, session = ctx.sessions.current(), screen = ctx.screen.c
         if (closed || signal.aborted || generation !== request) return;
         data = updated;
         render();
-        void scheduleFreeChecks(session, data.models, () => { if (!closed) render(); });
         status.textContent = `Updated ${new Date(data.updatedAt).toLocaleString()}. Prices are per 1M tokens; limits and billing details are reported by each API.`;
       } catch {
         if (!closed && !signal.aborted && generation === request) status.textContent = 'Could not load API metadata. Catalog models remain selectable; try Refresh.';

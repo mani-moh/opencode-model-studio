@@ -1,4 +1,4 @@
-import type { ConfigScope, StudioSettings, StyleClassificationResult, StyleTemplate, VerificationHistoryEntry, VerificationRecord } from "../shared/types.js";
+import type { ConfigScope, StudioSettings, StyleClassificationResult, StyleTemplate, VerificationHistoryEntry, VerificationRecord, VerificationProvenance } from "../shared/types.js";
 import { STYLE_PROBE_VERSION, STYLE_VECTOR_DIM, mergeStyleTemplate, normalizeModelKey } from "../shared/style-classifier.js";
 import { SEED_STYLE_TEMPLATES } from "../shared/style-seed-bank.js";
 import { classifyVerificationMismatch } from "../shared/verification.js";
@@ -68,10 +68,6 @@ export function parseOptions(raw: unknown): PluginOptionsSnapshot {
 export function defaultSettings(options: PluginOptionsSnapshot): StudioSettings {
   return {
     aaUsePro: false,
-    autoVerifyFree: false,
-    autoVerifyConcurrency: 1,
-    autoVerifyStaleDays: 30,
-    autoVerifyAllowConfigZero: false,
     universalReasoningEfforts: true,
     defaultProviderScope: "global",
     displayStyle: options.displayStyle,
@@ -83,14 +79,6 @@ function sanitizeSettings(raw: unknown, fallback: StudioSettings): StudioSetting
   if (!isRecord(raw)) return fallback;
   const scope = (v: unknown): ConfigScope | undefined => (v === "global" || v === "project" ? v : undefined);
   const style = (v: unknown): "slug" | "name" | undefined => (v === "slug" || v === "name" ? v : undefined);
-  const concurrency =
-    typeof raw.autoVerifyConcurrency === "number" && Number.isInteger(raw.autoVerifyConcurrency)
-      ? Math.max(1, Math.min(6, raw.autoVerifyConcurrency))
-      : fallback.autoVerifyConcurrency;
-  const staleDays =
-    typeof raw.autoVerifyStaleDays === "number" && Number.isFinite(raw.autoVerifyStaleDays)
-      ? Math.max(1, Math.min(365, Math.round(raw.autoVerifyStaleDays)))
-      : fallback.autoVerifyStaleDays;
 
   const overrides: Record<string, boolean> = {};
   if (isRecord(raw.providerDiscoverOverrides)) {
@@ -101,16 +89,19 @@ function sanitizeSettings(raw: unknown, fallback: StudioSettings): StudioSetting
 
   return {
     aaUsePro: typeof raw.aaUsePro === "boolean" ? raw.aaUsePro : fallback.aaUsePro,
-    autoVerifyFree: typeof raw.autoVerifyFree === "boolean" ? raw.autoVerifyFree : fallback.autoVerifyFree,
-    autoVerifyConcurrency: concurrency,
-    autoVerifyStaleDays: staleDays,
-    autoVerifyAllowConfigZero:
-      typeof raw.autoVerifyAllowConfigZero === "boolean" ? raw.autoVerifyAllowConfigZero : fallback.autoVerifyAllowConfigZero,
     universalReasoningEfforts:
       typeof raw.universalReasoningEfforts === "boolean" ? raw.universalReasoningEfforts : fallback.universalReasoningEfforts,
     defaultProviderScope: scope(raw.defaultProviderScope) ?? fallback.defaultProviderScope,
     displayStyle: style(raw.displayStyle) ?? fallback.displayStyle,
     providerDiscoverOverrides: overrides,
+  };
+}
+
+function provenance(value: unknown): VerificationProvenance | undefined {
+  if (!isRecord(value) || value.host !== "opencode" && value.host !== "hermes") return undefined;
+  return { host: value.host,
+    ...(typeof value.route === "string" ? { route: value.route.slice(0, 2048) } : {}),
+    ...(value.endpoint === "responses" || value.endpoint === "chat-completions" ? { endpoint: value.endpoint } : {}),
   };
 }
 
@@ -148,6 +139,7 @@ function normalizeVerificationEntry(ref: string, raw: unknown): VerificationReco
         .filter((h): h is Record<string, unknown> => isRecord(h) && typeof h.checkedAt === "number")
         .slice(0, HISTORY_LIMIT)
         .map((h) => ({
+          ...(provenance(h.provenance) ? { provenance: provenance(h.provenance) } : {}),
           checkedAt: h.checkedAt as number,
           label: typeof h.label === "string" ? h.label : null,
           probability: typeof h.probability === "number" && Number.isFinite(h.probability) ? h.probability : null,
@@ -173,6 +165,7 @@ function normalizeVerificationEntry(ref: string, raw: unknown): VerificationReco
 
   return {
     ref,
+    ...(provenance(raw.provenance) ? { provenance: provenance(raw.provenance) } : {}),
     providerID,
     modelID,
     ...(typeof raw.variant === "string" ? { variant: raw.variant } : {}),
@@ -349,6 +342,7 @@ export class StudioStore {
 
       const prevHistory = prev?.history ?? [];
       const newHistItem: VerificationHistoryEntry = {
+        ...(normalized.provenance ? { provenance: normalized.provenance } : {}),
         checkedAt: normalized.checkedAt,
         label: normalized.label,
         probability: normalized.probability,

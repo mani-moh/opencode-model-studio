@@ -12,26 +12,16 @@ export function isConfigZeroUnverified(model: Pick<CatalogModel, "id" | "price">
 /**
  * Only treats models as confirmed free when the provider API explicitly reports
  * zero input and output prices, or the model ID explicitly carries a `:free` /
- * `-free` tier suffix. Config/discovery `$0` defaults are excluded unless
- * `allowConfigZero` is explicitly enabled in settings.
+ * `-free` tier suffix. Config/discovery `$0` defaults are excluded.
  */
 export function isConfirmedFreeModel(
   model: Pick<CatalogModel, "id" | "price">,
-  allowConfigZero = false,
 ): boolean {
   if (!model.price || model.price.input !== 0 || model.price.output !== 0) {
     return /(:free|-free)$/i.test(model.id);
   }
-  if (allowConfigZero) return true;
   if (model.price.source === "Provider API") return true;
   return /(:free|-free)$/i.test(model.id);
-}
-
-const NON_CHAT_MODEL_RE =
-  /\b(?:embed(?:ding)?s?|rerank(?:er)?|moderation|whisper|transcribe|tts|speech|audio-only|dall-?e|sdxl|stable-diffusion|flux|imagen|veo|sora|lyria|midjourney|illustrious|pony|voyage-\d|voyage-(?:code|law|finance|multilingual|lite|large)|toolcall|content-safety|safety-guard|riva-translate|ising-calibration)\b/i;
-
-export function isAutoVerifiableChatModel(model: Pick<CatalogModel, "id" | "name">): boolean {
-  return !NON_CHAT_MODEL_RE.test(`${model.id} ${model.name ?? ""}`);
 }
 
 const FAMILY_RULES: ReadonlyArray<readonly [string, RegExp]> = [

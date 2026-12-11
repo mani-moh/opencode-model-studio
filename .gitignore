@@ -22,6 +22,9 @@ dist/
 graphify-out/
 /tests/artifacts/
 /plugins/local-model-info/gui-experimental.cjs
+/plugins/hermes-model-studio/desktop/plugin.js
+/plugins/hermes-tab/gui-experimental.cjs
+__pycache__/
 
 # Historical local notes: retain locally, publish reviewed replacements
 /docs/MODEL_STUDIO_ROADMAP.md

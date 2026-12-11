@@ -29,9 +29,16 @@ jobs:
         run: npm ci --prefix plugins/local-model-info
       - name: Build
         run: npm run build --prefix plugins/local-model-info
+      - name: Build Hermes native plugin
+        run: npm run build:hermes --prefix plugins/local-model-info
       - name: Typecheck
         run: npm run typecheck --prefix plugins/local-model-info
       - name: Test synthetic fixtures
-        run: node --test tests/*.test.mjs tests/*.test.cjs
+        run: node --test tests/*.test.mjs tests/*.test.cjs tests/hermes-integration-*.mjs tests/hermes-integration-*.cjs
+      - name: Test Hermes native backend
+        run: |
+          python -m pip install fastapi httpx
+          python -m unittest discover -s tests -p 'test_hermes_*.py'
+          python -B tests/hermes-integration-migration.py
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --prefix plugins/local-model-info

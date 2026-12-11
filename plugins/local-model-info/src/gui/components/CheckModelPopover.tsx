@@ -43,12 +43,14 @@ export function CheckModelPopover(props: {
     const cat = store.catalog()?.models.find((m) => modelRef(m) === ref);
     void store
       .verifyModel(
-        cat ?? {
-          providerID: cur.providerID,
-          id: cur.modelID,
-          name: cur.modelID,
-          price: { input: null, output: null, currency: null, source: "Catalog", unit: "per 1M tokens" },
-          metadata: null,
+        {
+          ...(cat ?? {
+            providerID: cur.providerID,
+            id: cur.modelID,
+            name: cur.modelID,
+            price: { input: null, output: null, currency: null, source: "Catalog", unit: "per 1M tokens" },
+            metadata: null,
+          }),
           ...(cur.variant ? { variant: cur.variant } : {}),
         },
         "pill",

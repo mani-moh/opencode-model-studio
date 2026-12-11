@@ -236,7 +236,14 @@ export type VerificationMismatch = "match" | "mismatch" | "low_confidence" | "un
 export type VerificationSource = "auto" | "manual" | "pill";
 export type VerificationMethod = "dubias" | "ccfp" | "style" | "both";
 
+export interface VerificationProvenance {
+  readonly host: "opencode" | "hermes";
+  readonly route?: string;
+  readonly endpoint?: "responses" | "chat-completions";
+}
+
 export interface VerificationHistoryEntry {
+  readonly provenance?: VerificationProvenance;
   readonly checkedAt: number;
   readonly label: string | null;
   readonly probability: number | null;
@@ -245,6 +252,7 @@ export interface VerificationHistoryEntry {
 }
 
 export interface VerificationRecord {
+  readonly provenance?: VerificationProvenance;
   readonly ref: string;
   readonly providerID: string;
   readonly modelID: string;
@@ -269,10 +277,6 @@ export interface VerificationRecord {
 
 export interface StudioSettings {
   readonly aaUsePro: boolean;
-  readonly autoVerifyFree: boolean;
-  readonly autoVerifyConcurrency: number;
-  readonly autoVerifyStaleDays: number;
-  readonly autoVerifyAllowConfigZero: boolean;
   readonly universalReasoningEfforts: boolean;
   readonly defaultProviderScope: ConfigScope;
   readonly displayStyle: "slug" | "name";

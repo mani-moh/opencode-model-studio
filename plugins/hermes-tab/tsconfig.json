@@ -1,0 +1,17 @@
+{
+  "extends": "../local-model-info/tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@opencode/plugin/gui": ["../local-model-info/node_modules/@opencode/plugin/dist/gui/index.d.ts"],
+      "@opencode/plugin/gui/vite": ["../local-model-info/node_modules/@opencode/plugin/dist/gui/vite.d.ts"],
+      "effect": ["../local-model-info/node_modules/effect/dist/index.d.ts"],
+      "*": ["../local-model-info/node_modules/*"]
+    },
+    "typeRoots": ["../local-model-info/node_modules/@types"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.mjs", "vite.config.ts"]
+}

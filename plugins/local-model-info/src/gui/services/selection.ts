@@ -79,7 +79,7 @@ export async function selectModelInComposer(options: {
         ? requestedVariantId
         : undefined;
 
-    const selected = screen.composer.setModel({
+    const selected = await screen.composer.setModel({
       providerID: trusted.providerID,
       modelID: trusted.id,
       ...(variant === undefined ? {} : { variant }),

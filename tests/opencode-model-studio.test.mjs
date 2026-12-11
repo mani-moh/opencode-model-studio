@@ -7,7 +7,7 @@ import plugin, { rpc, StudioRpc } from "../plugins/local-model-info/index.js";
 import { persistProvider, removeProviderFromConfig, readProviders, scopeTarget } from "../plugins/local-model-info/dist/server/config-store.js";
 import { StudioStore, parseOptions } from "../plugins/local-model-info/dist/server/storage.js";
 import { createProviderService, NATIVE_RESPONSES_PACKAGE } from "../plugins/local-model-info/dist/server/provider-service.js";
-import { classifyVerificationMismatch, isAutoVerifiableChatModel, isConfirmedFreeModel } from "../plugins/local-model-info/dist/shared/verification.js";
+import { classifyVerificationMismatch, isConfirmedFreeModel } from "../plugins/local-model-info/dist/shared/verification.js";
 import {
   BUNDLED_CCFP_DATASET,
   evaluateCcfpCheck,
@@ -101,15 +101,14 @@ test("verification classification detects mismatches and isConfirmedFreeModel re
     "low_confidence",
   );
 
-  // Unverified config $0 default is NOT auto-verified unless allowConfigZero is true
+  // A configured $0 default does not prove the model is free.
   const configZeroModel = {
     id: "paid-model-missing-price",
     providerID: "custom",
     price: { input: 0, output: 0, currency: "USD", source: "Config", unit: "per 1M tokens" },
     metadata: null,
   };
-  assert.equal(isConfirmedFreeModel(configZeroModel, false), false);
-  assert.equal(isConfirmedFreeModel(configZeroModel, true), true);
+  assert.equal(isConfirmedFreeModel(configZeroModel), false);
 
   // Provider API $0 or :free suffix IS confirmed free
   assert.equal(
@@ -120,17 +119,9 @@ test("verification classification detects mismatches and isConfirmedFreeModel re
         price: { input: 0, output: 0, currency: "USD", source: "Provider API", unit: "per 1M tokens" },
         metadata: null,
       },
-      false,
     ),
     true,
   );
-
-  // Non-chat models (embeddings, image/video/audio/toolcall/safety) are excluded from auto-verification
-  assert.equal(isAutoVerifiableChatModel({ id: "voyage-code-4:free", name: "voyage-code-4:free" }), false);
-  assert.equal(isAutoVerifiableChatModel({ id: "wai-nsfw-illustrious-sdxl:free", name: "wai-nsfw-illustrious-sdxl:free" }), false);
-  assert.equal(isAutoVerifiableChatModel({ id: "scaledown/toolcall:free", name: "ScaleDown Toolcall" }), false);
-  assert.equal(isAutoVerifiableChatModel({ id: "google/lyria-3-pro-preview", name: "Lyria 3" }), false);
-  assert.equal(isAutoVerifiableChatModel({ id: "deepseek-v4-flash:free", name: "DeepSeek V4 Flash" }), true);
 
   // Direct slug & 2026 family matching avoids false "unknown" on genuine models like meta/muse-ember-1.1:free
   assert.equal(
@@ -211,11 +202,10 @@ test("StudioStore persists settings, verifications, history, and legacy localSto
   const defaults = await store.getSettings();
   assert.equal(defaults.universalReasoningEfforts, true);
   assert.equal(defaults.defaultProviderScope, "global");
-  assert.equal(defaults.autoVerifyFree, false);
-  assert.equal(defaults.autoVerifyConcurrency, 1);
+  assert.equal('autoVerifyFree' in defaults, false);
+  assert.equal('autoVerifyConcurrency' in defaults, false);
 
-  const updated = await store.updateSettings({ autoVerifyConcurrency: 4, aaUsePro: true });
-  assert.equal(updated.autoVerifyConcurrency, 4);
+  const updated = await store.updateSettings({ aaUsePro: true });
   assert.equal(updated.aaUsePro, true);
 
   const ref = JSON.stringify(["tokenharbor", "deepseek-v4.1-flash"]);
