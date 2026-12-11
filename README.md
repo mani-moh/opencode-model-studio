@@ -50,6 +50,9 @@ After building in an unwatched checkout, add the absolute `plugins/local-model-i
 | `plugins/local-model-info/scripts` | Staged build, installation and rollback |
 | `tests/opencode-model-studio.test.mjs` | Current unified regression suite |
 | `docs/IMPROVEMENT_PLAN.md` | Proposed priorities, acceptance criteria and ongoing workflow |
+| `docs/BASELINE_VERIFICATION.md` | Fresh-clone checks, historical failures and dependency audit |
+
+Primary-source [fingerprinting research](docs/fingerprinting-research-2026-12-11.md) compares downloadable catalog contents, request budgets, licensing and limits. It corrects the earlier assumption that another catalog offers a proven cheap exact-identity replacement.
 
 Root JavaScript/CJS implementation files and several older tests are retained for migration review. They are not the source of truth for the current GUI. The plugin-local README contains historical material; use this document for current build instructions.
 

@@ -27,11 +27,11 @@ No new detector dependency, replacement transport or paid reference collection i
 ## Phase 0: reproducible public baseline
 
 - [x] Inspect current architecture and run unified tests/typecheck.
-- [ ] Publish reviewed source, lockfile, tests, research and plan on the user's public GitHub.
-- [ ] Check the exact publication file set for credentials and private runtime data.
-- [ ] Record source provenance and upstream redistribution licenses; resolve any blockers before distributing affected material.
-- [ ] Verify an independent checkout can build and run the current suite.
-- [ ] Document excluded local data and known recovery limitations.
+- [x] Publish reviewed source, lockfile, tests, research and plan at https://github.com/mani-moh/opencode-model-studio.
+- [x] Check the exact 68-file initial publication set for credentials and private runtime data; no confirmed credentials found.
+- [x] Include upstream MIT notices and record provenance limits; exact Dubias scorer generation revision remains a packaged-release requirement.
+- [x] Verify a fresh clone installs dependencies, builds, typechecks and passes the 9 unified tests.
+- [x] Document excluded local data and known recovery limitations.
 
 Exit: a public repository with a reproducible baseline, explicit limitations, no live configuration and no claims of unmeasured accuracy.
 
@@ -74,6 +74,7 @@ Check keyboard navigation, focus, hover feedback, contrast, loading/cancellation
 
 ## Phase 4: sustainable maintenance
 
+- Triage dependency advisories before a packaged release. Fresh-clone audit on 2026-12-11 reports 16 affected packages (15 moderate, 1 high); determine exposure and compatible fixes rather than applying a blanket forced upgrade.
 - Migrate legacy tests before removing obsolete implementation files.
 - Add an automated build/typecheck/current-suite workflow once it passes in a fresh checkout; it must use synthetic data and no provider secrets.
 - Version catalog manifests and validate integrity, schema and provenance before reuse.
@@ -93,8 +94,10 @@ Recommended next decision: choose approach 2 after reviewing the research. Keep 
 ## Current checklist
 
 - [x] Research reviewed against primary sources; limitations documented.
-- [ ] Public baseline pushed and remote verified.
+- [x] Public baseline pushed and remote verified.
 - [ ] Next verifier approach selected.
 - [ ] Detailed transport/evaluation design approved.
 - [ ] Implementation plan written from the approved design.
 - [ ] Transport, evaluation and UI phases delivered with evidence.
+
+A separate roadmap reviewer found no unanswered decisions blocking planning of the first bounded redaction fix. The transport design and evaluation budget remain later decisions. See [baseline verification](BASELINE_VERIFICATION.md) for evidence and remaining failures.
