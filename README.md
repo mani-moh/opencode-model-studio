@@ -2,9 +2,9 @@
 
 A desktop plugin for browsing models, managing providers, comparing published metadata, and running behavioral model checks in OpenCode.
 
-This repository contains the existing implementation and its improvement plan. It is an early public baseline, not a claim that fingerprinting proves the identity of a remote model.
+The first numbered release is **v1.0.0**. Download the built plugin from [GitHub Releases](https://github.com/mani-moh/opencode-model-studio/releases) and follow the [installation guide](docs/INSTALL.md). Fingerprinting measures behavioral similarity; it does not prove the identity of a remote model.
 
-Current source results (2026-12-11): build, typecheck and all 29 current/server/endpoint tests pass. The full historical suite passes 91/107; the remaining 16 GUI harness failures reject the current bundle's `solid-js/store` import. The generation error-redaction regression is fixed: RPC failures return fixed actionable explanations and validated metadata rather than upstream text. See [redaction evidence](docs/ERROR_REDACTION_VERIFICATION.md) and [endpoint evidence](docs/ENDPOINT_VERIFICATION.md). A live installation is a separate step.
+Release checks (2026-12-11): build, typecheck and **114/114 tests pass with no skips**, including current GUI interaction and extracted-package import checks. Runtime dependency audit: zero findings. The development tree retains 16 moderate and 1 high affected package; see the [audit and exposure analysis](docs/DEPENDENCY_AUDIT.md). Generation failures return fixed actionable explanations and validated metadata. See [release evidence](docs/RELEASE_1.0.0.md), [redaction evidence](docs/ERROR_REDACTION_VERIFICATION.md) and [endpoint evidence](docs/ENDPOINT_VERIFICATION.md).
 
 ## Current capabilities
 
@@ -31,6 +31,8 @@ npm run build
 cd ../..
 node --test tests/opencode-model-studio.test.mjs
 node --test tests/opencode-model-endpoints.test.mjs tests/opencode-model-info.test.mjs
+# Complete synthetic suite, including GUI and release packaging:
+node --test tests/*.test.mjs tests/*.test.cjs
 ```
 
 Use that build command only in a checkout that is not loaded by OpenCode. For a loaded development directory, build outside the watched directory:
@@ -59,6 +61,8 @@ After building in an unwatched checkout, add the absolute `plugins/local-model-i
 Primary-source [fingerprinting research](docs/fingerprinting-research-2026-12-11.md) compares downloadable catalog contents, request budgets, licensing and limits. It corrects the earlier assumption that another catalog offers a proven cheap exact-identity replacement.
 
 Root JavaScript/CJS implementation files and several older tests are retained for migration review. They are not the source of truth for the current GUI. The plugin-local README contains historical material; use this document for current build instructions.
+
+Release numbering starts at 1.0.0, replacing the historical private package label 2.0.0. The Studio title displays the package version. Compatible fixes increment the patch version, features increment the minor version, and incompatible changes increment the major version. Every published release has a Git tag, changelog entry, source revision, file hashes and archive checksum; see [release preparation](docs/INSTALL.md#build-and-verify-a-release-from-source).
 
 ## Privacy and publication
 

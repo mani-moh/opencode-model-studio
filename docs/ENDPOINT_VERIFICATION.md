@@ -24,6 +24,8 @@ The original 24 current/server tests passed before implementation. New tests wer
 
 Full build and typecheck passed. All five endpoint tests plus the original current/server tests pass (29/29), including discovery-budget coverage proving only the existing discovery/catalog GETs occur and provider credentials are not sent to the public catalog. Full suite: 91/107 passed; the same 16 historical GUI tests fail because their VM harness rejects `solid-js/store`.
 
+Release 1.0.0 follow-up: the obsolete GUI harness was migrated to the current Solid renderer/store, including endpoint pending/save/error/retry/read-only behaviors. The rebuilt complete suite now passes **114/114 without skips**, including extracted-package checks. The earlier 91/107 count above is historical evidence for the endpoint implementation commit.
+
 Independent review found two issues, both reproduced with failing tests and fixed: Automatic now also preserves a package supplied by an earlier model transform, and mixed declarations involving other/unknown protocols remain unknown rather than selecting Responses. Live installation checks are recorded separately after publication.
 
 ## Limits

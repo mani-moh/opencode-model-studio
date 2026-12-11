@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const { createHash, webcrypto } = require('node:crypto');
 const { gzipSync } = require('node:zlib');
+const { createStudioHarness, elements, hasClass, byLabel, button, field, fire, click, input, until } = require('./model-studio-harness.cjs');
 
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.attributes = {}; this.value = ''; this.textContent = ''; }
@@ -16,8 +17,9 @@ class Element {
 }
 function nodes(root) { return root instanceof Element ? [root, ...root.children.flatMap(nodes)] : []; }
 function text(root) { return nodes(root).map(node => String(node.textContent)).join(' '); }
+// Legacy detector/picker checks keep their imperative fixture; current Studio tests use real Solid below.
 function harness(options = {}) {
-  const file = path.join(__dirname, '../plugins/local-model-info/', options.scorer ? 'picker.cjs' : 'gui-experimental.cjs');
+  const file = path.join(__dirname, '../plugins/local-model-info/picker.cjs');
   assert.ok(fs.existsSync(file), 'GUI picker is not implemented');
   let root, current, rpcInput, pending, owner = null, chosen = { providerID: 'p', modelID: 'x', variant: 'high' };
   const commands = [], pills = [], cleanups = [], selections = [], generations = [];
@@ -600,267 +602,345 @@ test('missing or non-text model replies are not scored or displayed', async () =
   assert.equal(f.scored.length, 0);
 });
 
-test('native command and pill route to the session, render text safely and select its effort', async () => {
-  const h = harness();
-  const command = h.commands[0]();
-  assert.equal(command.slash.name, 'models-info');
-  assert.equal(h.pills[0].show({ session: h.ctx.sessions.current(), screen: h.screen }).label, 'Models & prices');
-  command.run(); await flush();
-  assert.equal(h.rpcInput.options.location.directory, 'D:\\fixture');
-  const rendered = nodes(h.root);
-  assert.ok(!rendered.some(n => n.tag === 'script'));
-  assert.ok(rendered.some(n => String(n.textContent).includes('USD 0')));
-  const effort = rendered.find(n => n.attributes['aria-label']?.startsWith('Reasoning effort for'));
-  effort.value = '1';
-  await rendered.find(n => n.props?.children === 'Use model').onClick();
-  assert.equal(JSON.stringify(h.selections[0]), JSON.stringify({ providerID: 'p', modelID: 'x', variant: 'high' }));
+function studio(t, options = {}) {
+  const h = createStudioHarness(options);
+  t.after(() => { h.close(); h.assertRequests(); });
+  return h;
+}
+const modelRows = h => elements(h.root).filter(n => n.localName === 'tr' && hasClass(n, 'ms-row'));
+async function inspect(h, index = 0) {
+  await click(modelRows(h)[index]);
+  const drawer = byLabel(h.root, 'Model inspector');
+  assert.ok(drawer, 'Selecting a row must open its inspector');
+  return drawer;
+}
+
+// The unified Studio replaces imperative cards/details with a reactive table and inspector.
+// Keep the former selection/filter/data guarantees through public actions; CSS sizing needs a browser.
+test('native command and Studio pill route to the session, render text safely and select its effort', async t => {
+  const h = studio(t);
+  assert.equal(h.commands[0]().slash.name, 'models-info');
+  const pill = h.pills.find(p => p.id === 'model-studio').show();
+  assert.equal(pill.label, 'Model Studio');
+  pill.run(); await flush();
+  assert.equal(h.root.localName, 'dialog');
+  assert.equal(h.root.open, true);
+  assert.ok(h.root.textContent.includes('<script>model</script>'));
+  assert.ok(!elements(h.root).some(n => n.localName === 'script'));
+  assert.deepEqual(modelRows(h)[0].children.slice(1, 4).map(n => n.textContent), ['$0', '$2', '4k']);
+  const drawer = await inspect(h);
+  await input(field(drawer, 'Reasoning effort for <script>model</script>'), '1');
+  await click(button(drawer, 'Use model'));
+  await until(() => h.selections.length === 1);
+  assert.deepEqual(h.selections, [{ providerID: 'p', modelID: 'x', variant: 'high' }]);
+  assert.equal(h.calls.find(c => c.name === 'model.list').input.location.directory, 'D:\\fixture');
+  assert.equal(h.document.body.children.length, 0, 'successful selection closes Studio');
 });
 
-test('search filters models and selection refuses a different routed session', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  const input = nodes(h.root).find(n => n.props?.label === 'Search models and providers');
-  input.props.onInput('missing');
-  assert.ok(!nodes(h.root).some(n => n.props?.children === 'Use model'));
-  input.props.onInput('Provider');
+test('search filters model rows and selection refuses a different routed session', async t => {
+  const h = studio(t); await h.open();
+  await input(field(h.root, 'Search models and providers'), 'missing');
+  assert.equal(modelRows(h).length, 0);
+  assert.match(h.root.textContent, /No models match/);
+  await input(field(h.root, 'Search models and providers'), 'PROVIDER');
+  assert.equal(modelRows(h).length, 1);
   h.changeSession();
-  await nodes(h.root).find(n => n.props?.children === 'Use model').onClick();
+  await click(button(modelRows(h)[0], 'Use'));
   assert.equal(h.selections.length, 0);
+  assert.equal(h.toasts.at(-1).title, 'Session changed');
 });
 
-test('Default explicitly resets a previously selected effort', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  nodes(h.root).find(n => n.attributes['aria-label']?.startsWith('Reasoning effort for')).value = '';
-  await nodes(h.root).find(n => n.props?.children === 'Use model').onClick();
+test('Default explicitly resets a previously selected effort through the inspector', async t => {
+  const h = studio(t); await h.open();
+  const drawer = await inspect(h), effort = field(drawer, 'Reasoning effort for <script>model</script>');
+  assert.equal(effort.value, '1');
+  await input(effort, '');
+  await click(button(drawer, 'Use model'));
+  await until(() => h.selections.length === 1);
+  assert.deepEqual(h.selections[0], { providerID: 'p', modelID: 'x' });
+  assert.deepEqual(h.variantSelections, [undefined]);
   assert.equal(h.chosen.variant, undefined);
 });
 
-test('changed variant ordering requires refresh instead of selecting a different effort', async () => {
-  const h = harness();
+test('changed native variant ordering preserves the requested effort by ID', async t => {
+  const h = studio(t);
   const variants = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'fast', 'quality'];
   h.data.models[0].variants = variants;
   h.data.models[0].selectionKey = createHash('sha256').update(JSON.stringify(['p', 'x', variants])).digest('hex');
   h.client.model.list = async () => ({ data: [{ id: 'x', providerID: 'p', variants: [...variants.slice(0, 7), 'quality', 'fast'].map(id => ({ id })) }] });
-  h.commands[0]().run(); await flush();
-  nodes(h.root).find(n => n.attributes['aria-label']?.startsWith('Reasoning effort for')).value = '7';
-  await nodes(h.root).find(n => n.props?.children === 'Use model').onClick();
-  assert.equal(h.selections.length, 0, 'stale fast choice must never become quality');
+  await h.open();
+  const drawer = await inspect(h);
+  await input(field(drawer, 'Reasoning effort for <script>model</script>'), '7');
+  await click(button(drawer, 'Use model'));
+  await until(() => h.selections.length === 1);
+  assert.deepEqual(h.selections[0], { providerID: 'p', modelID: 'x', variant: 'fast' });
 });
 
-test('redacted display IDs still resolve selection through the trusted native catalog', async () => {
-  const h = harness(); h.data.models[0].providerID = '[redacted]';
-  h.commands[0]().run(); await flush();
-  await nodes(h.root).find(n => n.props?.children === 'Use model').onClick();
-  assert.equal(h.selections[0].providerID, 'p');
+test('redacted display IDs resolve selection through the trusted native catalog', async t => {
+  const h = studio(t); h.data.models[0].providerID = '[redacted]';
+  await h.open();
+  await click(button(modelRows(h)[0], 'Use'));
+  await until(() => h.selections.length === 1);
+  assert.deepEqual(h.selections[0], { providerID: 'p', modelID: 'x' });
 });
 
-test('provider metadata and full workload details stay lazy and bounded', async () => {
-  const h = harness();
+test('provider metadata stays lazy and bounded behind the inspector raw metadata action', async t => {
+  const h = studio(t);
   h.data.providers[0].limits = { remaining: 0, responseLimits: {} };
   h.data.providers[0].metadata = { large: Array(100).fill('X'.repeat(12000)) };
-  h.commands[0]().run(); await flush();
-  assert.ok(!nodes(h.root).some(n => n.tag === 'pre'), 'collapsed details must not build text');
-  const details = nodes(h.root).find(n => n.tag === 'details' && nodes(n).some(child => child.textContent === 'Model details'));
-  details.open = true; details.ontoggle();
-  const text = nodes(details).find(n => n.tag === 'pre').textContent;
-  assert.ok(text.length <= 64000, 'one model detail must stay bounded');
-  assert.match(text, /"remaining": 0/);
-  assert.match(text, /"effectivePricing"/);
-   assert.match(text, /"workloadEstimate"/);
-   assert.match(text, /"aaMatchConfidence": 1/);
-   assert.match(text, /"providerStatus": "Provider API loaded"/);
-   const structured = nodes(details).map(node => String(node.textContent)).join(' ');
-   for (const label of ['Input per 1M', 'Output per 1M', 'Limits & capabilities', 'Workload estimate', 'Verification', 'Not checked yet', 'Raw metadata']) assert.ok(structured.includes(label), `structured details missing ${label}`);
-   assert.ok(nodes(details).some(n => n.tag === 'button' && n.textContent === 'Check this model'), 'details must offer a manual check');
- });
+  await h.open();
+  assert.equal(byLabel(h.root, 'Model inspector'), undefined);
+  assert.ok(!elements(h.root).some(n => n.localName === 'pre'));
+  const drawer = await inspect(h);
+  assert.ok(!elements(drawer).some(n => n.localName === 'pre'));
+  for (const label of ['Pricing & Workload', 'Limits & Capabilities', 'Not checked yet', 'X (high)', 'Provider API loaded']) assert.ok(drawer.textContent.includes(label), label);
+  await click(elements(drawer).find(n => n.localName === 'button' && n.textContent.includes('Provider Status & Raw Metadata')));
+  const raw = elements(drawer).find(n => n.localName === 'pre').textContent;
+  assert.ok(raw.length <= 64000);
+  assert.match(raw, /"remaining": 0/);
+  assert.match(raw, /Additional metadata omitted/);
+  await click(elements(drawer).find(n => n.localName === 'button' && n.textContent.includes('Provider Status & Raw Metadata')));
+  assert.ok(!elements(drawer).some(n => n.localName === 'pre'));
+});
 
-test('closing the dialog aborts its request and late results cannot add rows', async () => {
-  const h = harness(); let resolve;
+test('reopening cancels an older shared catalog request and ignores its late results after close', async t => {
+  const h = studio(t); let resolve;
   h.defer(new Promise(r => { resolve = r; }));
-  h.commands[0]().run(); await flush();
-  const signal = h.rpcInput.options.signal;
+  await h.open();
+  const firstSignal = h.calls.find(c => c.name === 'catalog').options.signal;
+  await click(button(h.root, 'Close Model Studio'));
+  const closed = h.root, closedText = closed.textContent;
+  assert.equal(h.document.body.children.length, 0);
+  h.defer(undefined);
+  h.data.models[0].name = 'Current model';
+  await h.open();
+  assert.equal(firstSignal.aborted, true);
+  resolve({ ...h.data, models: [{ ...h.data.models[0], name: 'Obsolete late model' }] });
+  await flush(); await flush();
+  assert.equal(closed.textContent, closedText, 'disposed GUI must not receive late rows');
+  assert.match(modelRows(h)[0].textContent, /Current model/);
+  assert.doesNotMatch(h.root.textContent, /Obsolete late model/);
+});
+
+test('price filters reset, favorites persist, and comparison estimates respond to workload inputs', async t => {
+  const saved = new Map(), h = studio(t, { saved }); await h.open();
+  await input(field(h.root, 'Max out $/1M'), '1');
+  assert.equal(modelRows(h).length, 0);
+  await click(button(h.root, 'Reset'));
+  assert.equal(modelRows(h).length, 1);
+  await click(button(modelRows(h)[0], 'Favorite <script>model</script>'));
+  await click(button(h.root, '★ Favorites (1)'));
+  assert.equal(modelRows(h).length, 1);
+  await click(button(modelRows(h)[0], 'Compare <script>model</script>'));
+  await input(field(h.root, 'Output tok'), '1000');
+  await input(field(h.root, 'Tasks count'), '3');
+  await click(button(h.root, 'Compare (1)'));
+  const comparison = byLabel(h.root, 'Model comparison');
+  const metric = label => elements(comparison).find(n => n.localName === 'tr' && n.firstChild?.textContent === label).children[1].textContent;
+  assert.equal(metric('Est. task cost'), '$0.002');
+  assert.equal(metric('Est. total cost'), '$0.006');
+  await click(button(comparison, 'Clear all'));
+  assert.equal(byLabel(h.root, 'Model comparison'), undefined);
+  assert.ok(!elements(h.root).some(n => hasClass(n, 'ms-compare-tray')));
   h.close();
-  assert.ok(signal.aborted);
-  resolve(h.data); await flush();
-  assert.ok(!nodes(h.root).some(n => n.props?.children === 'Use model'));
+  const next = studio(t, { saved }); await next.open();
+  assert.equal(button(modelRows(next)[0], 'Unfavorite <script>model</script>').getAttribute('aria-pressed'), 'true');
 });
 
-test('explorer combines price filters, reset, persistent favorites and comparison costs', async () => {
-  harness.saved = new Map();
-  const h = harness(); h.commands[0]().run(); await flush();
-  const find = label => nodes(h.root).find(n => n.attributes['aria-label'] === label);
-  assert.ok(find('Maximum output price per 1M'));
-  find('Maximum output price per 1M').value = '1'; find('Maximum output price per 1M').oninput();
-  assert.ok(!nodes(h.root).some(n => n.props?.children === 'Use model'));
-  await nodes(h.root).find(n => n.props?.children === 'Reset filters').onClick();
-  await nodes(h.root).find(n => n.props?.children === 'Favorite').onClick();
-  await nodes(h.root).find(n => n.props?.children === 'Compare').onClick();
-  assert.ok(nodes(h.root).some(n => n.tag === 'table'));
-  assert.ok(nodes(h.root).some(n => String(n.textContent).includes('Estimated task cost')));
-  assert.ok(nodes(h.root).some(n => String(n.textContent).includes('AA benchmark cost/task')));
-  h.close();
-  const next = harness(); next.commands[0]().run(); await flush();
-  assert.ok(nodes(next.root).some(n => n.props?.children === 'Unfavorite'));
-  harness.saved = new Map();
+test('AA key connection in native Settings is masked, location scoped and cleared after connecting', async t => {
+  const h = studio(t); h.renderSettings(); await flush();
+  const key = field(h.root, 'Artificial Analysis API key');
+  assert.equal(key.type, 'password');
+  await input(key, 'aa_fixture_only');
+  await click(button(h.root, 'Connect'));
+  await until(() => key.value === '');
+  assert.deepEqual(h.calls.find(c => c.name === 'connectAnalysis').input, { key: 'aa_fixture_only' });
+  assert.ok(h.calls.some(c => c.name === 'analysis' && c.input.refresh));
+  assert.equal(key.type, 'password');
+  assert.doesNotMatch(h.root.textContent, /aa_fixture_only/);
 });
 
-test('AA connection is masked and displays source configuration and workload assumptions', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  assert.ok(nodes(h.root).some(n => n.tag === 'input' && n.type === 'password'));
-  const details = nodes(h.root).find(n => n.tag === 'details' && nodes(n).some(child => child.textContent === 'Model details'));
-  details.open = true; details.ontoggle();
-  assert.ok(text(details).includes('X (high)'));
-  assert.ok(nodes(h.root).some(n => n.tag === 'a' && n.href === 'https://artificialanalysis.ai/'));
-  assert.ok(nodes(h.root).some(n => String(n.textContent).includes('including reasoning')));
-});
-
-test('comparison slots recover after compared models disappear during refresh', async () => {
-  const h = harness();
-  h.data.models = Array.from({ length: 4 }, (_, i) => ({ ...h.data.models[0], id: 'compared-' + i, name: 'Compared ' + i }));
-  h.commands[0]().run(); await flush();
-  for (let i = 0; i < 4; i++) await nodes(h.root).find(n => n.props?.children === 'Compare').onClick();
+test('comparison enforces four slots and recovers when compared models disappear during refresh', async t => {
+  const h = studio(t);
+  h.data.models = Array.from({ length: 5 }, (_, i) => ({ ...h.data.models[0], id: 'compared-' + i, name: 'Compared ' + i }));
+  await h.open();
+  for (let i = 0; i < 4; i++) await click(button(modelRows(h)[i], 'Compare Compared ' + i));
+  await click(button(modelRows(h)[4], 'Compare Compared 4'));
+  assert.equal(h.toasts.at(-1).title, 'Compare full');
   h.data.models = [{ ...h.data.models[0], id: 'new', name: 'New available model' }];
-  await nodes(h.root).find(n => n.props?.children === 'Refresh API metadata').onClick();
-  await nodes(h.root).find(n => n.props?.children === 'Compare').onClick();
-  assert.ok(nodes(h.root).some(n => n.tag === 'table'));
-  assert.ok(nodes(h.root).some(n => String(n.textContent).includes('1/4 compared')));
+  await click(button(h.root, 'Refresh'));
+  await until(() => modelRows(h).length === 1);
+  await click(button(modelRows(h)[0], 'Compare New available model'));
+  await click(button(h.root, 'Compare (1)'));
+  assert.match(byLabel(h.root, 'Model comparison').textContent, /New available model/);
+  assert.doesNotMatch(byLabel(h.root, 'Model comparison').textContent, /Compared [0-4]/);
 });
 
-test('Intelligence Index stays explicit on cards and comparisons with another benchmark selected', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  const benchmark = nodes(h.root).find(n => n.attributes['aria-label'] === 'AA benchmark');
-  benchmark.value = 'other_benchmark'; benchmark.onchange();
-  const card = nodes(h.root).find(n => n.tag === 'article');
-  assert.ok(nodes(card).some(n => String(n.textContent).includes('Intelligence Index: 50')));
-  await nodes(h.root).find(n => n.props?.children === 'Compare').onClick();
-  const table = nodes(h.root).find(n => n.tag === 'table');
-  assert.ok(nodes(table).some(n => n.tag === 'th' && n.textContent === 'AA Intelligence Index'));
+test('Intelligence Index remains distinct from the selected benchmark in inspector and comparison', async t => {
+  const h = studio(t); await h.open();
+  await input(field(h.root, 'AA benchmark'), 'other_benchmark');
+  const drawer = await inspect(h);
+  const value = label => elements(drawer).find(n => hasClass(n, 'ms-kv') && n.firstChild.textContent === label).children[1].textContent;
+  assert.equal(value('Intelligence Index'), '50');
+  assert.match(value('Selected benchmark'), /^17/);
+  await click(button(modelRows(h)[0], 'Compare <script>model</script>'));
+  await click(button(h.root, 'Compare (1)'));
+  const comparison = byLabel(h.root, 'Model comparison');
+  const metric = label => elements(comparison).find(n => n.localName === 'tr' && n.firstChild?.textContent === label).children[1].textContent;
+  assert.equal(metric('AA Intelligence Index'), '50');
+  assert.equal(metric('Selected AA Score'), '17');
 });
 
-test('picker uses clear browse, refinement, data and results sections without hiding controls', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  const sections = nodes(h.root).filter(node => node.attributes['data-ui-section']);
-  assert.deepEqual(sections.map(node => node.attributes['data-ui-section']), ['browse', 'refine', 'data', 'results']);
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-layout'] === 'dashboard'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-column'] === 'controls'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-column'] === 'results'));
-  const browse = sections.find(node => node.attributes['data-ui-section'] === 'browse');
-  const refine = sections.find(node => node.attributes['data-ui-section'] === 'refine');
-  assert.ok(nodes(browse).some(node => node.attributes['data-ui-group'] === 'browse-sort'));
-  assert.ok(nodes(refine).some(node => node.attributes['data-ui-group'] === 'match'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-group'] === 'pricing'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-group'] === 'capabilities'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-group'] === 'workload'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-card'] === 'model'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-role'] === 'result-count'));
-  assert.ok(nodes(h.root).some(node => node.attributes['data-ui-role'] === 'primary-action'));
+test('filter rail toggles and provider/capability filters update results without hiding the search', async t => {
+  const h = studio(t);
+  h.data.models.push({ ...h.data.models[0], id: 'tools', name: 'Tools model', providerID: 'q', provider: 'Other', metadata: { tool_call: true } });
+  await h.open();
+  await click(button(h.root, 'Hide filters'));
+  assert.equal(byLabel(h.root, 'Model filters').getAttribute('data-collapsed'), 'true');
+  await input(field(h.root, 'Search models and providers'), 'Tools');
+  assert.equal(modelRows(h).length, 1);
+  await click(button(h.root, 'Show filters'));
+  await click(button(h.root, 'Clear search'));
+  await input(field(h.root, 'Provider filter'), 'p');
+  assert.equal(modelRows(h).length, 1);
+  await click(button(h.root, 'Tools'));
+  assert.equal(modelRows(h).length, 0);
+  await click(button(h.root, 'Reset'));
+  await click(button(h.root, 'Tools'));
+  assert.equal(modelRows(h).length, 1);
+  assert.match(modelRows(h)[0].textContent, /Tools model/);
 });
 
-test('model cards lead with a compact summary and keep extended information expandable', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  const card = nodes(h.root).find(node => node.attributes['data-ui-card'] === 'model');
-  const summary = nodes(card).find(node => node.attributes['data-ui-role'] === 'card-summary');
-  assert.ok(summary, 'card summary is missing');
-  assert.ok(text(summary).includes('Intelligence Index: 50'));
-  assert.ok(!text(summary).includes('Provider usage limits'));
-  assert.ok(!text(summary).includes('Price source:'));
-  assert.ok(nodes(card).some(node => node.tag === 'summary' && node.textContent === 'Model details'));
-  assert.ok(text(summary).includes('USD 0'));
-  assert.ok(text(summary).includes('Context 4,000'));
-   assert.ok(!text(summary).includes('Max output'), 'max output belongs in details, not the clean row');
-   assert.ok(nodes(summary).some(node => node.textContent === 'Context 4,000'));
-   const headingEl = nodes(summary).find(node => node.tag === 'strong' && String(node.textContent).includes('<script>model</script>'));
-   assert.match(headingEl.style.cssText, /flex:1 1 auto/, 'name must win width over the id');
-   assert.equal(headingEl.title, '<script>model</script> · Provider', 'truncated name must expose its full text as a tooltip');
-   const idEl = nodes(summary).find(node => node.textContent === 'p/x');
-   assert.match(idEl.style.cssText, /flex:0 1 35%/, 'id must shrink before the name');
-   const detailsEl = nodes(card).find(node => node.tag === 'details');
-   let inModelCell = false, up = detailsEl?.parentElement;
-   while (up) { if (up.attributes?.['data-ui-cell'] === 'model') inModelCell = true; up = up.parentElement; }
-   assert.ok(inModelCell, 'details toggle must sit inline in the model cell');
-   assert.ok(nodes(summary).some(node => node.props?.children === 'Use model'));
-   const effortLabel = nodes(summary).find(node => node.tag === 'label' && node.children.some(child => String(child.attributes?.['aria-label'] ?? '').startsWith('Reasoning effort for')));
-   assert.equal(effortLabel?.textContent.trim(), 'Effort', 'effort label must be short enough for one-line actions');
-   assert.equal(card.attributes['data-ui-density'], 'compact');
-   assert.match(card.style.cssText, /padding:6px 8px/);
-   assert.match(card.style.cssText, /border-bottom/);
-   assert.doesNotMatch(card.style.cssText, /border-radius/, 'rows must be clean hairline rows, not boxed cards');
-   assert.ok(nodes(summary).some(node => String(node.textContent).includes('p/x')), 'model id stays visible inline');
-   const intel = nodes(summary).find(node => String(node.textContent).startsWith('Intelligence Index:'));
-   assert.match(intel.style.cssText, /font-weight:400/, 'intelligence must be a quiet numeric column, not bold');
-   assert.match(summary.style.cssText, /display:grid/);
-   assert.match(summary.style.cssText, /grid-template-columns/);
-   assert.equal(h.root.props.size, 'x-large');
-   assert.match(h.root.props.children.style.cssText, /width:100%/);
-   assert.doesNotMatch(h.root.props.children.style.cssText, /width:min\(97vw/);
-   assert.doesNotMatch(h.root.props.children.style.cssText, /max-width:100%/);
-   const list = nodes(h.root).find(node => node.attributes['data-ui-role'] === 'model-list');
-   assert.match(list.style.cssText, /flex:1/);
-   assert.match(list.style.cssText, /min-height:0/);
-   assert.match(list.style.cssText, /gap:0/, 'rows stack with hairlines, no card gaps');
-   assert.doesNotMatch(list.style.cssText, /max-height:78vh/);
- });
+test('row and keyboard actions lazily open and close the model inspector', async t => {
+  const h = studio(t); await h.open();
+  assert.equal(byLabel(h.root, 'Model inspector'), undefined);
+  assert.ok(!modelRows(h)[0].textContent.includes('Raw Metadata'));
+  await inspect(h);
+  await click(button(h.root, 'Close inspector'));
+  assert.equal(byLabel(h.root, 'Model inspector'), undefined);
+  const layout = elements(h.root).find(n => hasClass(n, 'ms-models-layout'));
+  await fire(layout, 'keydown', { key: 'Enter' });
+  assert.ok(byLabel(h.root, 'Model inspector'));
+  await fire(layout, 'keydown', { key: '/' });
+  assert.equal(h.document.activeElement, field(h.root, 'Search models and providers'));
+});
 
-test('picker fills the screen and rows use an OpenRouter-style table', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  await new Promise(resolve => setTimeout(resolve, 20));
-  const body = h.root.props.children;
-  let ancestor = body.parentElement, widened = false, bounded = false;
-  while (ancestor) { if (String(ancestor.style.width ?? '').includes('97vw') && ancestor.style.maxWidth === 'none') widened = true; if (String(ancestor.style.height ?? '').includes('92vh') && String(ancestor.style.maxHeight ?? '').includes('100vh - 200px')) bounded = true; ancestor = ancestor.parentElement; }
-  assert.ok(widened, 'host dialog ancestors are widened past the 980px x-large cap');
-  assert.ok(bounded, 'host dialog ancestors are height-bounded so the bottom stays on screen below the host top offset');
-  const header = nodes(h.root).find(node => node.attributes['data-ui-role'] === 'table-header');
-  assert.ok(header, 'table header row is missing');
-  for (const label of ['Model', 'Input', 'Output', 'Context', 'Intelligence']) assert.ok(text(header).includes(label), `header missing ${label}`);
-  const card = nodes(h.root).find(node => node.attributes['data-ui-card'] === 'model');
-  const avatar = nodes(card).find(node => node.attributes['data-ui-role'] === 'provider-avatar');
-  assert.equal(avatar?.textContent, 'P');
-  for (const cell of ['input', 'output', 'context']) {
-    const el = nodes(card).find(node => node.attributes['data-ui-cell'] === cell);
-    assert.ok(el, `${cell} cell missing`);
-    assert.match(el.style.cssText, /text-align:right/);
+test('table headers sort numeric prices and announce the resulting order', async t => {
+  const h = studio(t);
+  h.data.models.push({ ...h.data.models[0], id: 'cheap', name: 'Z cheaper', price: { ...h.data.models[0].price, output: 1 } });
+  await h.open();
+  const output = button(h.root, 'Output');
+  await click(output);
+  assert.match(modelRows(h)[0].textContent, /Z cheaper/);
+  assert.equal(output.parentNode.getAttribute('aria-sort'), 'ascending');
+  await click(output);
+  assert.match(modelRows(h)[0].textContent, /<script>model<\/script>/);
+  assert.equal(output.parentNode.getAttribute('aria-sort'), 'descending');
+  assert.ok(elements(h.root).some(n => n.getAttribute('role') === 'status' && /Sorted by output, descending, 2 models/.test(n.textContent)));
+});
+
+test('Studio section tabs support keyboard navigation and provider commands open the provider form', async t => {
+  const h = studio(t); await h.open();
+  const tabs = byLabel(h.root, 'Model Studio sections');
+  await fire(tabs, 'keydown', { key: 'ArrowRight' });
+  assert.equal(elements(tabs).find(n => n.getAttribute('aria-selected') === 'true').id, 'ms-tab-providers');
+  assert.equal(elements(h.root).find(n => n.getAttribute('aria-labelledby') === 'ms-tab-providers').hidden, false);
+  await click(button(h.root, '+ Add provider'));
+  assert.ok(byLabel(h.root, 'Add provider'));
+  await click(button(h.root, 'Close provider form'));
+  assert.equal(byLabel(h.root, 'Add provider'), undefined);
+  await fire(tabs, 'keydown', { key: 'Home' });
+  assert.equal(elements(tabs).find(n => n.getAttribute('aria-selected') === 'true').id, 'ms-tab-models');
+  await h.open('add-provider');
+  assert.equal(elements(h.root).find(n => n.id === 'ms-tab-providers').getAttribute('aria-selected'), 'true');
+});
+
+test('unmatched models display an intelligence dash and obey the AA coverage filter', async t => {
+  const h = studio(t, { analysisModels: [] }); await h.open();
+  assert.equal(modelRows(h)[0].children[4].textContent, '—');
+  await input(field(h.root, 'AA coverage'), 'yes');
+  assert.equal(modelRows(h).length, 0);
+  await input(field(h.root, 'AA coverage'), 'no');
+  assert.equal(modelRows(h).length, 1);
+  const drawer = await inspect(h);
+  assert.match(drawer.textContent, /No unambiguous AA match/);
+});
+
+test('endpoint preference saves only the inspected model and refreshes metadata without detection calls', async t => {
+  const h = studio(t); await h.open();
+  const drawer = await inspect(h), endpoint = field(drawer, 'API endpoint for <script>model</script>');
+  assert.equal(endpoint.value, 'auto');
+  assert.equal(endpoint.disabled, false);
+  assert.match(drawer.textContent, /Current: Chat Completions · Discovery metadata/);
+  let release;
+  const save = h.handlers.modelEndpointSet;
+  h.handlers.modelEndpointSet = (...args) => new Promise(resolve => { release = async () => resolve(await save(...args)); });
+  const before = h.calls.length;
+  await input(endpoint, 'responses');
+  assert.equal(endpoint.disabled, true);
+  assert.match(drawer.textContent, /Saving endpoint/);
+  assert.deepEqual(h.calls.slice(before).map(c => c.name), ['modelEndpointSet']);
+  assert.deepEqual(h.calls.at(-1).input, { providerID: 'p', modelID: 'x', mode: 'responses' });
+  await release();
+  await until(() => !endpoint.disabled);
+  assert.equal(endpoint.value, 'responses');
+  assert.match(drawer.textContent, /Current: Responses · Your choice/);
+  assert.deepEqual(h.calls.slice(before).map(c => c.name), ['modelEndpointSet', 'catalog']);
+  assert.deepEqual(h.calls.at(-1).input, { refresh: false, catalogOnly: true });
+  assert.equal(h.toasts.at(-1).title, 'Model endpoint saved');
+  assert.equal(h.selections.length, 0, 'endpoint save must not select or generate with the model');
+});
+
+test('endpoint failure is visible and allows retry through provider default and automatic modes', async t => {
+  const h = studio(t); await h.open();
+  const drawer = await inspect(h), endpoint = field(drawer, 'API endpoint for <script>model</script>');
+  const save = h.handlers.modelEndpointSet;
+  h.handlers.modelEndpointSet = async () => ({ ok: false, message: 'Fixture preference write failed' });
+  const before = h.calls.length;
+  await input(endpoint, 'responses');
+  assert.equal(endpoint.disabled, false);
+  assert.match(elements(drawer).find(n => n.getAttribute('role') === 'alert').textContent, /Fixture preference write failed/);
+  assert.match(drawer.textContent, /Current: Chat Completions · Discovery metadata/);
+  assert.deepEqual(h.calls.slice(before).map(c => c.name), ['modelEndpointSet']);
+  h.handlers.modelEndpointSet = save;
+  for (const mode of ['chat-completions', 'provider-default', 'auto']) {
+    await input(endpoint, mode);
+    await until(() => !endpoint.disabled);
+    assert.equal(endpoint.value, mode);
+    assert.ok(!elements(drawer).some(n => n.getAttribute('role') === 'alert'));
+    assert.deepEqual(h.calls.filter(c => c.name === 'modelEndpointSet').at(-1).input, { providerID: 'p', modelID: 'x', mode });
   }
+  assert.match(drawer.textContent, /Current: Chat Completions · Discovery metadata/);
+  assert.ok(!h.calls.some(c => ['generateText', 'providerTest', 'providerRefresh'].includes(c.name)));
 });
 
-test('picker layout matches the OpenRouter models page structure', async () => {
-  const h = harness(); h.commands[0]().run(); await flush();
-  const results = nodes(h.root).find(node => node.attributes['data-ui-section'] === 'results');
-  const toolbar = nodes(results).find(node => node.attributes['data-ui-role'] === 'toolbar');
-  assert.ok(toolbar, 'toolbar missing from results');
-  assert.ok(nodes(toolbar).some(node => node.props?.label === 'Search models and providers'), 'search not in toolbar');
-  assert.ok(nodes(toolbar).some(node => node.attributes['aria-label'] === 'Sort by'), 'sort not in toolbar');
-  assert.ok(nodes(toolbar).some(node => node.attributes['aria-label'] === 'Currency'), 'currency not in toolbar');
-  const header = nodes(results).find(node => node.attributes['data-ui-role'] === 'table-header');
-  assert.match(header.style.cssText, /minmax\(200px,520px\)/, 'header actions track must match row actions track');
-  const advanced = nodes(h.root).find(node => node.tag === 'details' && node.children.some(child => child.textContent === 'Filters, ranking and workload cost'));
-  assert.equal(advanced?.open, true, 'filter groups must start expanded like the OpenRouter sidebar');
-  const sortLabel = nodes(h.root).find(node => node.tag === 'label' && node.children.some(child => child.attributes?.['aria-label'] === 'Sort by'));
-  assert.ok(sortLabel, 'sort label missing');
-  assert.match(sortLabel.style.cssText, /align-items:center/, 'sort label must sit inline with its select');
-  const controls = nodes(h.root).find(node => node.attributes['data-ui-column'] === 'controls');
-  assert.match(controls.style.cssText, /border-right/, 'sidebar must run the full height');
-  const layout = nodes(h.root).find(node => node.attributes['data-ui-layout'] === 'dashboard');
-  assert.match(layout.style.cssText, /align-items:stretch/, 'dashboard columns must stretch full height');
-  const heading = results.children[0];
-  assert.ok(nodes(heading).some(node => node.props?.children === 'Refresh API metadata'), 'refresh not in title row');
-  assert.ok(nodes(heading).some(node => node.props?.children === 'Export results CSV'), 'export not in title row');
-  const tabs = nodes(results).find(node => node.attributes['data-ui-role'] === 'view-tabs');
-  assert.ok(tabs, 'view tabs missing');
-  for (const label of ['All', 'Lowest task cost', 'Highest intelligence', 'Fast reference models', 'Large context']) assert.ok(nodes(tabs).some(node => node.tag === 'button' && node.textContent === label), `tab ${label} missing`);
-  const fav = nodes(toolbar).find(node => node.tag === 'button' && String(node.textContent).startsWith('☆'));
-  assert.ok(fav, 'favorites toggle missing');
-  fav.onclick();
+test('providers that own their protocol expose a disabled endpoint preference', async t => {
+  const h = studio(t);
+  h.data.models[0].endpoint = { mode: 'provider-default', effective: null, detected: null, source: 'provider-default', editable: false };
+  await h.open();
+  const drawer = await inspect(h), endpoint = field(drawer, 'API endpoint for <script>model</script>');
+  assert.equal(endpoint.disabled, true);
+  assert.match(drawer.textContent, /This provider keeps its own protocol/);
+  assert.ok(!h.calls.some(c => c.name === 'modelEndpointSet'));
+});
+
+test('Check model pill hydrates saved verification into its popover and opens the Verification tab', async t => {
+  const h = studio(t); await h.open();
+  const pill = h.pills.find(p => p.id === 'check-model');
+  const current = { session: h.ctx.sessions.current(), screen: h.screen, close: h.close };
+  assert.equal(pill.show(current).label, 'Check model');
+  h.handlers.verificationList = async () => ({ records: {
+    '["p","x"]': { ref: '["p","x"]', providerID: 'p', modelID: 'x', label: 'Reference', probability: 0.75, decision: 'match', mismatch: 'match', free: false, source: 'manual', attempts: 1, checkedAt: Date.now(), matches: [{ label: 'Reference', model: 'reference', probability: 0.75 }] },
+  } });
+  h.ctx.dialogs.open(() => pill.menu(current));
   await flush();
-  assert.ok(text(h.root).includes('★ Favorites'), 'favorites toggle did not paint active');
-  assert.ok(text(h.root).includes('Favorites only: yes'), 'favorites filter not applied');
-});
-
-test('unmatched models show a muted intelligence dash instead of bold Not reported', async () => {
-  const h = harness({ analysisModels: [] }); h.commands[0]().run(); await flush(); await flush();
-  const card = nodes(h.root).find(node => node.attributes['data-ui-card'] === 'model');
-  assert.ok(text(card).includes('Intelligence Index: —'));
-  assert.ok(!text(card).includes('Intelligence Index: Not reported'));
-  const intel = nodes(card).find(node => String(node.textContent).startsWith('Intelligence Index:'));
-  assert.match(intel.style.cssText, /font-weight:400/);
+  assert.equal(pill.show(current).label, 'Reference 75%');
+  assert.equal(pill.show(current).tone, 'success');
+  assert.match(h.root.textContent, /Reference/);
+  assert.match(h.root.textContent, /75%/);
+  await click(button(h.root, 'Open Studio'));
+  assert.equal(elements(h.root).find(n => n.id === 'ms-tab-verification').getAttribute('aria-selected'), 'true');
+  assert.ok(!h.calls.some(c => c.name === 'generateText'));
 });
 
 const VERIFY_DB_KEY = 'local-model-info:verification-db:v1';

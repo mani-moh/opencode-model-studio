@@ -2,6 +2,30 @@
 
 Changes are listed by date. Source publication and installation are separate steps; a source entry does not imply every installation has updated.
 
+## 1.0.0 — 2026-12-11
+
+First numbered public release. The package's historical private `2.0.0` label is replaced by `1.0.0`; the Studio title displays this version.
+
+### Included
+
+- All existing unified Model Studio browsing, provider management, verification, comparison, composer and settings features.
+- Persistent per-model Automatic, Responses, Chat Completions and Provider default endpoint choices, with zero additional detection requests or generated tokens.
+- Safe generation failures from `ca03c88`, including bounded retry and preserved provider configuration/history.
+- Downloadable built plugin with self-contained server/RPC entrypoints, source revision, file hashes, archive checksum, installation guide and bundled dependency license notices.
+- Windows/Linux CI for locked installs, build, typecheck, all synthetic tests and runtime dependency audit.
+
+### Fixed and verified
+
+- Repaired the legacy GUI harness to execute the current Solid renderer/store. Migrated all 16 obsolete failing cases and added endpoint UI coverage; no tests skipped.
+- Fixed standalone RPC packaging: extracted releases import both server and contract without installing dependencies.
+- Applied a compatible `glob` cancellation fix beneath the pinned SDK. Runtime audit has zero findings; 16 moderate and 1 high development-tree affected package remain documented, requiring SDK/tooling migration rather than an incompatible forced override.
+- Established a reproducible pinned Dubias scorer source and included OpenCode/jsonc-parser MIT notices.
+- Full build and typecheck pass; **114/114 tests pass**. See [release evidence](docs/RELEASE_1.0.0.md).
+
+### Known limits
+
+Live provider HTTP 400 and fingerprint identity accuracy are not established by synthetic tests. The pinned SDK does not declare the retry's system field. Original project code has no blanket open-source license; third-party permissions remain as documented.
+
 ## 2026-12-11 — Per-model endpoint controls
 
 ### Added

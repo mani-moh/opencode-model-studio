@@ -4,6 +4,7 @@ import { getStudioStore } from "../services/studioStore.js";
 import { ModelsTab } from "./ModelsTab.js";
 import { ProvidersTab } from "./ProvidersTab.js";
 import { VerificationTab } from "./VerificationTab.js";
+import { version } from "../../../package.json";
 
 export type StudioTabId = "models" | "providers" | "verification";
 
@@ -116,7 +117,7 @@ export function StudioDialog(props: {
       <header class="ms-header">
         <div class="ms-header-left">
           <h1 id={titleId} class="ms-title">
-            Model Studio
+            Model Studio <span style={{ "font-size": "11px", "font-weight": 400, color: "var(--ms-muted)" }}>v{version}</span>
           </h1>
           <div class="ms-tablist" role="tablist" aria-label="Model Studio sections" onKeyDown={handleTabKeyDown}>
             <For each={tabs}>
