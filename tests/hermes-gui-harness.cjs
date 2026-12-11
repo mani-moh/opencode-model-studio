@@ -72,6 +72,7 @@ async function createHermesHarness(options = {}) {
     settingsGet: async () => plain(settings), settingsUpdate: async input => Object.assign(settings, input),
     preferencesGet: async () => ({ favorites: [] }), preferencesUpdate: async input => ({ favorites: input.favorites }),
     verificationList: async () => ({ records: plain(records) }), styleBankList: async () => ({ templates: [] }),
+    verificationBegin: async () => ({ ok: true, provenance: { host: 'hermes', route: 'a'.repeat(64), endpoint: 'chat-completions' } }),
     verificationClear: async () => { for (const ref of Object.keys(records)) delete records[ref]; return { ok: true }; },
     verificationSave: async ({ ref, entry }) => { records[ref] = plain(entry); return { ok: true }; },
     modelEndpointSet: async ({ mode }) => { data.models[0].endpoint.mode = mode; return { ok: true }; },

@@ -63,6 +63,44 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.host.store().read()["studio:model-endpoints:v1"], {'["custom:mixed","one"]': "chat-completions"})
         self.assertEqual(self.backend.writes, 0)
 
+    def test_session_workspace_is_derived_when_secondary_chat_omits_it(self):
+        workspace = self.directory / "project"
+        workspace.mkdir()
+        self.host._workspace_lookup = lambda sid: str(workspace) if sid == "secondary" else None
+        self.host.save_provider({"providerID": "mixed", "baseURL": "https://project.test/v1", "scope": "project", "overwrite": True}, session_id="secondary")
+        self.host.merge_discovery("custom:mixed", {"nativeModels": [{"id": "project-only"}]}, session_id="secondary", workspace=str(workspace))
+        listing = self.service.call("providersList", {}, "secondary")
+        self.assertEqual(listing["providers"][0]["baseURL"], "https://project.test/v1")
+        catalog = self.service.call("catalog", {}, "secondary")
+        self.assertIn("project-only", [model["id"] for model in catalog["models"]])
+        self.assertTrue(self.service.call("modelEndpointSet", {"providerID": "custom:mixed", "modelID": "project-only", "mode": "responses"}, "secondary")["ok"])
+        def generate(input, *, workspace, **kwargs):
+            return {"ok": True, "text": self.host.effective_config(workspace=workspace)["providers"]["mixed"]["api"]}
+        self.service._generate = generate
+        result = self.service.call("generateText", {"prompt": "synthetic", "model": {"providerID": "custom:mixed", "id": "project-only"}}, "secondary")
+        self.assertEqual(result, {"ok": True, "text": "https://project.test/v1"})
+        self.assertEqual(self.service.call("providersList", {})["providers"][0]["baseURL"], "https://example.test/v1")
+
+    def test_global_provider_edit_discovers_with_global_credentials_under_project_shadow(self):
+        workspace = self.directory / "project"
+        workspace.mkdir()
+        self.host._workspace_lookup = lambda sid: str(workspace) if sid == "owned" else None
+        self.host._secret_lookup = lambda name: ""
+        self.backend.doc["providers"]["mixed"]["api_key"] = "global-fixture-key"
+        self.host.save_provider({"providerID": "mixed", "baseURL": "https://example.test/project", "apiKey": "project-fixture-key", "scope": "project", "overwrite": True}, session_id="owned")
+        discovered = []
+        def discover(input, source, **kwargs):
+            discovered.append((source["entry"]["api"], self.host.credential("custom:mixed", source)))
+            return {"nativeModels": [{"id": "global-new"}]}
+        self.service._discover = discover
+        result = self.service.call("providerSave", {"providerID": "mixed", "baseURL": "https://example.test/global-new", "scope": "global", "overwrite": True}, "owned", workspace=str(workspace))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(discovered, [("https://example.test/v1", "global-fixture-key")])
+        self.assertEqual(self.backend.doc["providers"]["mixed"]["api"], "https://example.test/global-new")
+        project = self.host.providers(session_id="owned", workspace=str(workspace))["custom:mixed"]["entry"]
+        self.assertEqual(project["api"], "https://example.test/project")
+        self.assertEqual(project["api_key"], "project-fixture-key")
+
     def test_provider_save_never_attaches_old_discovery_to_interleaved_new_endpoint(self):
         self.service._discover = lambda *args, **kwargs: {"nativeModels": [{"id": "old-model"}], "rawById": {"old-model": {"endpoint": "responses"}}}
         original_save = self.host.save_provider
@@ -95,6 +133,70 @@ class ServiceTests(unittest.TestCase):
         self.assertNotIn(ref, stored)
         self.assertEqual(next(iter(stored.values()))["provenance"]["host"], "opencode")
 
+    def test_verification_cannot_certify_a_route_changed_after_check_started(self):
+        model = {"providerID": "custom:mixed", "id": "one", "variant": "high"}
+        for change in ("endpoint", "credential", "wire"):
+            with self.subTest(change=change):
+                started = self.service.call("verificationBegin", {"model": model})
+                self.assertTrue(started["ok"], started)
+                if change == "endpoint":
+                    self.backend.doc["providers"]["mixed"]["api"] = "https://replacement.test/v1"
+                elif change == "credential":
+                    self.backend.doc["providers"]["mixed"]["api_key"] = "replacement-fixture-key"
+                else:
+                    self.service.call("modelEndpointSet", {"providerID": "custom:mixed", "modelID": "one", "mode": "chat-completions"})
+                entry = {"providerID": "custom:mixed", "modelID": "one", "variant": "high", "checkedAt": 123, "label": "one", "mismatch": "match", "provenance": started["provenance"]}
+                result = self.service.call("verificationSave", {"ref": '["custom:mixed","one"]', "entry": entry})
+                self.assertEqual(result.get("code"), "stale_route", result)
+                self.assertEqual(self.service.call("verificationList", {})["records"], {})
+
+    def test_verification_refuses_route_changes_between_and_during_probes(self):
+        from studio.entry import call_params
+        model = {"providerID": "custom:mixed", "id": "one"}
+        started = self.service.call("verificationBegin", {"model": model})
+        self.assertTrue(started["ok"], started)
+        binding = {"model": model, "route": started["provenance"]["route"]}
+        generated = []
+        def generate(input, **kwargs):
+            generated.append(input)
+            return {"ok": True, "text": "synthetic"}
+        self.service._generate = generate
+        payload = {"prompt": "synthetic", "model": {**model, "variant": "minimal"}}
+        def probe():
+            return call_params(self.service, {"method": "generateText", "input": payload, "verification": binding})
+        self.assertTrue(probe()["ok"])
+        self.backend.doc["providers"]["mixed"]["api"] = "https://changed.test/v1"
+        self.assertFalse(probe()["ok"])
+        self.assertEqual(len(generated), 1, "A changed route must be refused before another probe")
+        started = self.service.call("verificationBegin", {"model": model})
+        binding["route"] = started["provenance"]["route"]
+        def change_during_probe(input, **kwargs):
+            self.backend.doc["providers"]["mixed"]["api_key"] = "new-fixture-key"
+            return {"ok": True, "text": "must not be scored"}
+        self.service._generate = change_during_probe
+        result = probe()
+        self.assertFalse(result["ok"])
+        self.assertNotIn("text", result)
+
+    def test_verification_binding_rejects_another_model_or_explicit_effort(self):
+        model = {"providerID": "custom:mixed", "id": "one", "variant": "high"}
+        started = self.service.call("verificationBegin", {"model": model})
+        binding = {"model": model, "route": started["provenance"]["route"]}
+        generated = []
+        def generate(input, **kwargs):
+            generated.append(input)
+            return {"ok": True, "text": "synthetic"}
+        self.service._generate = generate
+        for changed in ({**model, "id": "another"}, {**model, "providerID": "custom:other"}, {**model, "variant": "low"}):
+            with self.subTest(changed=changed):
+                result = self.service.call("generateText", {"prompt": "synthetic", "model": changed}, verification=binding)
+                self.assertFalse(result["ok"], result)
+        implicit = {"providerID": "custom:mixed", "id": "one"}
+        started = self.service.call("verificationBegin", {"model": implicit})
+        result = self.service.call("generateText", {"prompt": "synthetic", "model": model}, verification={"model": implicit, "route": started["provenance"]["route"]})
+        self.assertFalse(result["ok"], result)
+        self.assertEqual(generated, [])
+
     def test_cancel_is_limited_to_request_profile_and_authorized_session(self):
         entered = threading.Event()
         def generate(input, *, cancel, **kwargs):
@@ -114,7 +216,10 @@ class ServiceTests(unittest.TestCase):
     def test_native_verification_is_archived_after_external_endpoint_or_header_change(self):
         ref = '["custom:mixed","one"]'
         entry = {"providerID": "custom:mixed", "modelID": "one", "variant": "high", "checkedAt": 123, "label": "one", "probability": 1, "mismatch": "match"}
-        saved = self.service.call("verificationSave", {"ref": ref, "entry": entry})
+        def save(checked_at):
+            started = self.service.call("verificationBegin", {"model": {"providerID": "custom:mixed", "id": "one", "variant": "high"}})
+            return self.service.call("verificationSave", {"ref": ref, "entry": {**entry, "checkedAt": checked_at, "provenance": started["provenance"]}})
+        saved = save(123)
         self.assertTrue(saved["ok"], saved)
         self.assertIn(ref, self.service.call("verificationList", {})["records"])
         self.host.store().transaction(lambda state: state.update({"studio:model-endpoints:v1": {ref: "chat-completions"}}))
@@ -125,12 +230,12 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(old["variant"], "high")
         self.assertEqual(old["provenance"]["endpoint"], "responses")
         self.assertEqual(old["history"][0]["provenance"]["endpoint"], "responses")
-        self.assertTrue(self.service.call("verificationSave", {"ref": ref, "entry": {**entry, "checkedAt": 124}})["ok"])
+        self.assertTrue(save(124)["ok"])
         self.backend.doc["providers"]["mixed"]["api"] = "https://new-origin.test/v1"
         records = self.service.call("verificationList", {})["records"]
         self.assertNotIn(ref, records)
         self.assertEqual(len(records), 2)
-        self.assertTrue(self.service.call("verificationSave", {"ref": ref, "entry": {**entry, "checkedAt": 125}})["ok"])
+        self.assertTrue(save(125)["ok"])
         self.backend.doc["providers"]["mixed"]["extra_headers"] = {"X-Private": "new-secret"}
         records = self.service.call("verificationList", {})["records"]
         self.assertNotIn(ref, records)

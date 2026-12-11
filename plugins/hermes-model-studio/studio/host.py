@@ -223,10 +223,10 @@ class HermesHost:
             doc = _expand_env_vars(doc)
         return doc
 
-    def providers(self, *, session_id=None, workspace=None, config=None):
+    def providers(self, *, session_id=None, workspace=None, config=None, state=None):
         approved = self.workspace(session_id, workspace) if workspace is not None else None
         doc = self.config() if config is None else copy.deepcopy(config)
-        overlay = self.overlay(approved) if approved else {}
+        overlay = self.overlay(approved, state=state) if approved else {}
         result = {}
         for key, entry in doc.get("providers", {}).items():
             if isinstance(entry, dict) and entry_url(entry):

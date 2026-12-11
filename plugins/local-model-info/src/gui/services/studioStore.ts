@@ -30,6 +30,7 @@ import type {
   StyleClassificationResult,
   StyleTemplate,
   VerificationMethod,
+  VerificationProvenance,
   VerificationRecord,
   WorkloadConfig,
 } from "../../shared/types.js";
@@ -462,15 +463,39 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
       return true;
     };
     if (cancelled()) return null;
-    const prev = verifications[ref];
+    const beginVerification = (sessionLike.server.client as unknown as {
+      studioVerification?: (model: { providerID: string; id: string; variant?: string }, signal: AbortSignal) => Promise<{
+        provenance: VerificationProvenance; session: { directory: string; server: { client: any } };
+      }>;
+    }).studioVerification;
+    const verification = await beginVerification?.(model, signal).catch(error => {
+      if (signal.aborted) return undefined;
+      throw error;
+    });
+    if (cancelled()) return null;
+    const checkSession = verification ? { ...sessionLike, ...verification.session } : sessionLike;
+    const checkClient = checkSession.server.client.rpc(StudioRpc) as any;
+    const previous = verifications[ref];
+    const prev = verification && previous?.provenance?.route !== verification.provenance.route ? undefined : previous;
     const free = isConfirmedFreeModel(model);
     let combinedRecord: VerificationRecord | undefined;
+    const save = async (record: VerificationRecord) => {
+      const entry = { ...record, ...(verification ? { provenance: verification.provenance } : {}) };
+      const result = await checkClient.verificationSave({ ref, entry }, locationOpt);
+      if (result?.ok === false) {
+        await loadVerifications();
+        throw new Error(result.message || "Verification evidence could not be saved.");
+      }
+      if (cancelled()) return null;
+      setVerifications(ref, entry);
+      return entry;
+    };
 
     if (method === "ccfp" || method === "both") {
       let ccfpResult: CcfpResult;
       try {
         ccfpResult = await runCcfpCheck({
-          session: sessionLike,
+          session: checkSession,
           model,
           ref,
           source,
@@ -521,9 +546,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
             ccfp: ccfpResult,
           };
       if (method === "ccfp") {
-        setVerifications(ref, baseRecord);
-        void client.verificationSave({ ref, entry: baseRecord }, locationOpt).catch(() => {});
-        return baseRecord;
+        return save(baseRecord);
       }
       combinedRecord = baseRecord;
     }
@@ -532,7 +555,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
       let styleResult: StyleClassificationResult | undefined;
       try {
         styleResult = await runStyleCheck({
-          session: sessionLike,
+          session: checkSession,
           model,
           ref,
           bank: styleBank(),
@@ -581,16 +604,14 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
             checkedAt: Date.now(),
             style: styleResult,
           };
-      setVerifications(ref, baseRecord);
-      void client.verificationSave({ ref, entry: baseRecord }, locationOpt).catch(() => {});
-      return baseRecord;
+      return save(baseRecord);
     }
 
     if (cancelled()) return null;
-    const latest = combinedRecord ?? verifications[ref] ?? prev;
+    const latest = combinedRecord ?? (verification ? prev : verifications[ref] ?? prev);
     try {
       const record = await runVerificationCheck({
-        session: sessionLike,
+        session: checkSession,
         model,
         ref,
         free,
@@ -607,9 +628,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
         ...(latest?.ccfp ? { ccfp: latest.ccfp } : {}),
         ...(latest?.style ? { style: latest.style } : {}),
       };
-      setVerifications(ref, merged);
-      void client.verificationSave({ ref, entry: merged }, locationOpt).catch(() => {});
-      return merged;
+      return save(merged);
     } catch (error: any) {
       if (cancelled()) return null;
       if (error?.alreadyRunning) return null;
@@ -637,12 +656,11 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
             ...(latest?.ccfp ? { ccfp: latest.ccfp } : {}),
             ...(latest?.style ? { style: latest.style } : {}),
           };
-      setVerifications(ref, failedRecord);
-      void client.verificationSave({ ref, entry: failedRecord }, locationOpt).catch(() => {});
+      const saved = await save(failedRecord);
       if (method !== "both") {
         throw Object.assign(new Error(checkFailureMessage(error, stage)), { cause: error });
       }
-      return failedRecord;
+      return saved;
     }
   }
 

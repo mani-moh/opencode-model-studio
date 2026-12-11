@@ -41,10 +41,21 @@ test('built embed preserves login, OAuth redirects and refresh, then releases wi
   const embedded = [];
   const logs = [];
   let ipc;
+  let rendererClient;
+  // OpenCode 2.5.1 keeps clients by token id across GUI reloads, including an earlier state-only spec.
+  const clients = new Map([['hermes-tab.embed', { state() {} }]]);
   let cleanup;
   const context = {
     windows: { get: id => [window1, window2].find(win => win.id === id), list: () => [window1, window2], on(event, fn) { windows.on(event, fn); return () => windows.off(event, fn); } },
-    provide(_contract, implementation) { ipc = implementation; return { changed() {} }; },
+    provide(contract, implementation) {
+      ipc = implementation;
+      rendererClient = clients.get(contract.id);
+      if (!rendererClient) {
+        rendererClient = Object.fromEntries(Object.keys(contract.methods).map(name => [name, () => ipc[name](undefined, { window: 1 })]));
+        clients.set(contract.id, rendererClient);
+      }
+      return { changed() {} };
+    },
     log: { write(...args) { logs.push(args); } },
     embeds: { create(view) {
       const entry = { id: `embed-${embedded.length}`, show(value) { this.visible = value; }, dispose() { this.disposed = true; } };
@@ -55,6 +66,8 @@ test('built embed preserves login, OAuth redirects and refresh, then releases wi
   };
   exports.default.main(context);
   t.after(() => cleanup());
+  assert.equal(typeof rendererClient.show, 'function', 'A legacy cached IPC client must not hide the current controls');
+  assert.equal(typeof rendererClient.reload, 'function');
   await Promise.all(views.map(view => once(view.webContents, 'loaded')));
   assert.equal(views.length, 2);
   assert.equal(proxyCalls.length, 1, 'one relay/proxy serves the shared persistent partition');

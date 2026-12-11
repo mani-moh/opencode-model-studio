@@ -43,7 +43,7 @@ settings from those defaults while keeping explicit stored choices authoritative
 The backend owns normalization and
 OpenCode provenance on import. It must retain that evidence separately from
 verification through Hermes, retain the private original snapshot for recovery,
-and keep automatic verification off unless the source explicitly opted in.
+and keep verification manual only. Legacy automatic-check settings never enable checks.
 Windows `source.directory` is provenance, never permission to write that path on
 the remote host. Browser favorites can be provided as an explicit JSON array;
 the utility does not guess or merge favorites from unrelated workspaces.

@@ -7,13 +7,14 @@ The v1.1.0 implementation has automated evidence, but installed Desktop/Webapp a
 - A complete official `hermes plugins validate` run against the staged current package fails the **no core override** check: `aux.resolve_provider_client` and the two `install_runtime` calls in `studio/routing.py`. The documented contract forbids these rebindings, even when disposal restores them. Desktop-surface checks pass. The security scan reports caution for two generated JavaScript `inline_shell_exec` matches and warns about private Python imports. These warnings remain review items, not a clean admission result.
 - The earlier Windows Desktop test reached a connection error while refreshing the remote gateway's WebSocket ticket. A fresh installed-surface check is pending. The updater has now ended and the control socket responds. A fresh browser reaches the Nous Portal sign-in page through the public Webapp URL; authenticated plugin acceptance remains unverified.
 - The AWS checkout changed externally from pinned revision `2e0157d` to `750c82d` during testing. After the updater ended, the CLI warned that the gateway still served pre-update modules. The system gateway was restarted once at 20:25:56 UTC; its new process is active/running and its control socket responds. Original pinned-host evidence remains scoped to its original revision; current-source checks are recorded separately.
-- The installed OpenCode configuration still points at the older embed in another workspace. The new embed bundle is covered by simulation but has not replaced that installation or passed the original live Refresh Hermes reproduction.
+- OpenCode now loads the repository embed from a stable installed directory. A live check preserves login and reloads the page but still displays a Refresh failure. Logs show the earlier client rejecting `show`/`reload` as missing methods. Inspection of the installed OpenCode 2.5.1 source reveals that IPC clients retain their first method set by token id across GUI reloads. A fresh controls token and a failing-then-passing cached-client regression address that case; a new live check is pending.
+- The free desktop test agent initially inspected Firefox Webapp, not native Hermes Desktop (none was running). Market discovers Model Studio v1.1.0 as Agent + Desktop, but the frontend switch is Off. Composer/dialog/docking observations from that disabled Webapp do not certify native Desktop. Enabling the frontend and a native-app check remain acceptance work.
 
 These blockers are tracked in [issue #1](https://github.com/mani-moh/opencode-model-studio/issues/1) and [draft PR #2](https://github.com/mani-moh/opencode-model-studio/pull/2). Source changes are pushed; the PR remains draft and v1.0.0 remains immutable.
 
 ## Delivery repair evidence
 
-- Fresh local checks: 163/163 Node tests, 57 local Python passes with four pinned-host skips, 20/20 migration tests, both builds, typecheck, and runtime dependency audit with zero findings.
+- Fresh checks after the final review fixes: 166/166 Node tests, 62 local Python passes with four real-host skips, 20/20 migration tests, both builds, both TypeScript checks, and runtime dependency audit with zero findings.
 - Initial GitHub CI exposed a Linux build failure: Node attempted to parse esbuild's native executable. The build now uses esbuild's portable JavaScript API. Final cross-platform CI results must be recorded after the repair commits.
 - A Windows CI race was reproduced deterministically: an empty lock-file initialization wrote a byte while another owner held that byte-range lock. Removing the unnecessary write makes contention follow the existing bounded retry path; the new regression passes.
 - The shipped `opencode-local` skill was not registered with Hermes. Registration now uses `ctx.register_skill`; the existing plugin registration regression failed before the fix and passes after it.
@@ -36,8 +37,8 @@ The supported next step needs a host hook before client/transport selection, car
 
 | Check | Result | Coverage |
 | --- | --- | --- |
-| Node suites, including integration/embed tests | 163 passed, no skips | Shared catalog/filters/ranking/cost/CSV, providers, endpoints, detectors, style bank, AA, history, native routes/selection, surfaces, cancellation, relay and packages |
-| Python backend suites on Windows | 57 passed, 4 real-host checks skipped locally | Locked storage including empty Windows byte-range contention, corruption refusal, provider scopes, migration, origin boundaries, process/cancellation, routing and shared-core RPC |
+| Node suites, including integration/embed tests | 166 passed, no skips | Shared catalog/filters/ranking/cost/CSV, providers, endpoints, detectors, style bank, AA, history, native routes/selection, route-bound checks, cancellation, relay and packages |
+| Python backend suites on Windows | 62 passed, 4 real-host checks skipped locally | Locked storage including empty Windows byte-range contention, corruption refusal, provider scopes, migration, origin boundaries, process/cancellation, route binding and shared-core RPC |
 | Real AWS Hermes revision `2e0157dd930767521e3f9ed1a7f61a7b59a0576d` | 4 passed | Named and auxiliary resolver agreement, real main-chat Responses argument builder, exact verification variant settings, plugin registration/disposal |
 | Updated AWS Hermes revision `750c82d8c6ea29fe0d431cd71d4baef86692eb64` | 4 passed; official Doctor passed; official validator failed | Fresh isolated-host checks pass; three core overrides block plugin admission |
 | Migration integration suite | 20 passed | Read-only export, original state preservation, redaction, worker contract and scheduled-writer conflict |
@@ -56,6 +57,9 @@ Each issue below was reproduced with a failing regression before its fix:
 3. Verification binds both runtime and auxiliary resolution to its explicitly requested effort, preserving that variant's body and headers.
 4. Provider saving merges discovery models in the same mutation as its configuration write. Cached metadata retains the saved route identity and cannot certify an interleaved replacement endpoint.
 5. Imported configured prices reach the catalog without discovery, retaining configuration provenance and workload/filter/comparison behavior.
+6. Secondary chats that omit a browser workspace now derive it from the authorized server session for listing, catalog, endpoint and verification calls. Explicit global provider mutations remain global.
+7. A global provider save under a project shadow uses the global definition for discovery, credentials and its stale-data check, preserving the project definition.
+8. Manual checks capture a route fingerprint before probing and bind it to every probe and save. Endpoint/credential/wire changes before, during or between probes refuse evidence; explicit efforts cannot drift. Save rejection cannot paint an optimistic local badge or merge successful evidence from a different route. Capturing the route uses local RPC only and makes no provider request.
 
 Additional regressions cover arbitrary Responses body forwarding, cached-client isolation, the packaged worker, and old `autoVerifyFree: true` settings issuing zero automatic checks. Historical automatic-check evidence remains readable; automatic checking and its settings/queue UI are removed at the owner's request.
 

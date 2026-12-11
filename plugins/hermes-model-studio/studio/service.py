@@ -15,7 +15,7 @@ from .host import EFFORTS, HermesHost, canonical_id, entry_url, models_dict, pro
 from .process import NodeCore, process_env, run_json_process
 from .routing import configured_protocol, endpoint_info, protocol
 from .storage import StoreError
-from .validation import validate_request
+from .validation import VERIFICATION_BINDING, validate, validate_request
 from .cancellation import RequestToken, cancel_request
 
 _CORE_METHODS = {"settingsGet", "settingsUpdate", "preferencesGet", "preferencesUpdate", "verificationList", "verificationSave", "verificationImport", "verificationClear", "styleBankList", "styleBankEnroll", "styleBankRemove", "analysis", "connectAnalysis", "modelEndpointSet"}
@@ -55,12 +55,16 @@ class StudioService:
             return {"ok": False, "cancelled": False}
         return {"ok": True, "cancelled": cancelled}
 
-    def call(self, method, input, session_id=None, *, request_id=None, workspace=None):
+    def call(self, method, input, session_id=None, *, request_id=None, workspace=None, verification=None):
         key = None
         registered = False
         event = None
         try:
             validate_request(method, input, self.core.contract())
+            if verification is not None:
+                validate(verification, VERIFICATION_BINDING)
+                if method != "generateText":
+                    raise StudioError("invalid", "Verification binding requires a generation request.")
             if request_id is not None and (not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", request_id)):
                 raise StudioError("invalid", "Invalid request ID.")
             key = (str(self.host.home()), session_id, request_id or uuid.uuid4().hex)
@@ -72,8 +76,12 @@ class StudioService:
                 event = RequestToken(self.host.data_dir(), key[2], session_id) if method in ("generateText", "providerSave", "providerTest", "providerRefresh", "analysis", "connectAnalysis") else threading.Event()
                 self._requests[key] = event
                 registered = True
+            if method in ("providerSave", "providerRemove") and input.get("scope", "global") == "global":
+                workspace = None
+            elif workspace is None and session_id:
+                workspace = self.host.session_workspace(session_id)
             approved = self.host.workspace(session_id, workspace) if workspace is not None else None
-            return self._dispatch(method, copy.deepcopy(input), session_id=session_id, workspace=approved, cancel=event)
+            return self._dispatch(method, copy.deepcopy(input), session_id=session_id, workspace=approved, cancel=event, verification=copy.deepcopy(verification))
         except (StudioError, StoreError) as error:
             if method == "generateText":
                 return generation_failure(error)
@@ -119,7 +127,7 @@ class StudioService:
             return output["result"]
         return self.host.store().transaction(transaction)
 
-    def _dispatch(self, method, input, *, session_id, workspace, cancel):
+    def _dispatch(self, method, input, *, session_id, workspace, cancel, verification=None):
         if method == "providersList":
             return self.host.list_providers(session_id=session_id, workspace=workspace)
         if method in ("providerSave", "providerTest", "providerRefresh", "providerRemove"):
@@ -130,7 +138,17 @@ class StudioService:
             models, providers = self._catalog(session_id=session_id, workspace=workspace)
             return self._core("catalog", input, models=models, providers=providers, cancel=cancel)
         if method == "generateText":
-            return self._generate(input, session_id=session_id, workspace=workspace, cancel=cancel)
+            if verification is not None:
+                self._check_verification(verification, input["model"], session_id, workspace)
+            result = self._generate(input, session_id=session_id, workspace=workspace, cancel=cancel)
+            if verification is not None:
+                self._check_verification(verification, input["model"], session_id, workspace)
+            return result
+        if method == "verificationBegin":
+            model = input["model"]
+            entries = self.host.providers(session_id=session_id, workspace=workspace)
+            provenance = self._provenance(entries, model["providerID"], model["id"], model.get("variant"), workspace, self.host.store().read())
+            return {"ok": True, "provenance": provenance}
         if method == "modelEndpointSet":
             entries = self.host.providers(session_id=session_id, workspace=workspace)
             source = entries.get(input["providerID"])
@@ -139,12 +157,14 @@ class StudioService:
         if method == "verificationImport":
             input["records"] = {ref: {**entry, "provenance": {"host": "opencode"}} for ref, entry in input["records"].items() if isinstance(entry, dict)}
         if method in ("verificationSave", "verificationList"):
-            entries = self.host.providers(session_id=session_id, workspace=workspace)
             def prepare(state):
+                entries = self.host.providers(session_id=session_id, workspace=workspace, state=state)
                 self._archive_verifications(state, entries, workspace)
                 if method == "verificationSave":
                     entry = input["entry"]
-                    entry["provenance"] = self._provenance(entries, entry.get("providerID"), entry.get("modelID"), entry.get("variant"), workspace, state)
+                    current = self._provenance(entries, entry.get("providerID"), entry.get("modelID"), entry.get("variant"), workspace, state)
+                    if entry.get("provenance") != current:
+                        raise StudioError("stale_route", "The model route changed. Run a new manual check before saving evidence.")
             return self._core(method, input, cancel=cancel, prepare=prepare)
         if method == "connectAnalysis":
             result = self._core(method, input, cancel=cancel)
@@ -163,6 +183,16 @@ class StudioService:
         if method == "sessionModel":
             raise StudioError("unsupported_host", "Read the active model through the authorized Hermes session config RPC.")
         raise StudioError("invalid", "Unknown Model Studio method.")
+
+    def _check_verification(self, binding, model, session_id, workspace):
+        selected = binding["model"]
+        effort_matches = model.get("variant") == selected["variant"] if selected.get("variant") is not None else model.get("variant") in (None, "minimal")
+        if any(selected[key] != model[key] for key in ("providerID", "id")) or not effort_matches:
+            raise StudioError("stale_route", "The verification model or effort changed. Run a new manual check.")
+        entries = self.host.providers(session_id=session_id, workspace=workspace)
+        current = self._provenance(entries, selected["providerID"], selected["id"], selected.get("variant"), workspace, self.host.store().read())
+        if current["route"] != binding["route"]:
+            raise StudioError("stale_route", "The model route changed. Run a new manual check.")
 
     def _provenance(self, entries, provider, model, variant, workspace, state):
         source = entries.get(provider)
@@ -221,6 +251,8 @@ class StudioService:
         return self.core.run(job, cancel=cancel)["result"]
 
     def _provider(self, method, input, *, session_id, workspace, cancel):
+        if method in ("providerSave", "providerRemove") and input.get("scope", "global") == "global":
+            workspace = None
         if method == "providerSave" and input.get("scope") == "project":
             workspace = self.host.workspace(session_id, workspace, required=True)
         entries = self.host.providers(session_id=session_id, workspace=workspace)

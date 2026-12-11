@@ -24,7 +24,7 @@ def bind_service(service):
 
 
 def call_params(service, params, *, session_id=None, authorized=False):
-    allowed = {"method", "input", "session_id", "request_id", "workspace"} | ({"profile"} if authorized else set())
+    allowed = {"method", "input", "session_id", "request_id", "workspace", "verification"} | ({"profile"} if authorized else set())
     if not isinstance(params, dict) or set(params) - allowed or not isinstance(params.get("method"), str) or not isinstance(params.get("input", {}), dict):
         return {"ok": False, "code": "invalid", "message": "Invalid Model Studio request."}
     requested = params.get("session_id")
@@ -32,7 +32,7 @@ def call_params(service, params, *, session_id=None, authorized=False):
         return {"ok": False, "code": "invalid", "message": "Invalid Hermes session."}
     if authorized and requested is not None and requested != session_id:
         return {"ok": False, "code": "stale_session", "message": "The authorized Hermes session changed. Reopen Model Studio."}
-    return service.call(params["method"], params.get("input", {}), session_id if authorized else requested, request_id=params.get("request_id"), workspace=params.get("workspace"))
+    return service.call(params["method"], params.get("input", {}), session_id if authorized else requested, request_id=params.get("request_id"), workspace=params.get("workspace"), verification=params.get("verification"))
 
 
 def cancel_params(service, params, *, session_id=None, authorized=False):

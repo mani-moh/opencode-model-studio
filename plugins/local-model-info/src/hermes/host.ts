@@ -3,8 +3,9 @@ import type { MountedSession, SessionScreen } from "@opencode/plugin/gui";
 import { host, surfaceModelSwitchConfirm, type GuardedModelSwitchResult, type PluginContext, type PluginProfileRoute } from "@hermes/plugin-sdk";
 import { StudioRpc } from "../shared/rpc.js";
 
-type StudioMethod = keyof typeof StudioRpc.methods | "preferencesGet" | "preferencesUpdate";
-type CallOptions = { signal?: AbortSignal; location?: { directory: string } };
+type StudioMethod = keyof typeof StudioRpc.methods | "preferencesGet" | "preferencesUpdate" | "verificationBegin";
+type ProbeModel = { providerID: string; id: string; variant?: string };
+type CallOptions = { signal?: AbortSignal; location?: { directory: string }; verification?: { model: ProbeModel; route: string } };
 type Model = { providerID: string; modelID: string; variant?: string };
 
 export interface HermesStudioTarget {
@@ -98,13 +99,13 @@ export function createHermesHost(ctx: PluginContext) {
       };
       const call = async (method: StudioMethod, input: unknown = {}, options?: CallOptions): Promise<any> => {
         assertActive();
-        if (!Object.hasOwn(StudioRpc.methods, method) && method !== "preferencesGet" && method !== "preferencesUpdate") throw new Error("Unknown Model Studio operation.");
+        if (!Object.hasOwn(StudioRpc.methods, method) && !["preferencesGet", "preferencesUpdate", "verificationBegin"].includes(method)) throw new Error("Unknown Model Studio operation.");
         if (options?.location && options.location.directory !== captured.workspace) throw new Error("Model Studio workspace changed.");
         if (options?.signal?.aborted) throw abortError();
         const requestID = crypto.randomUUID();
         const timeoutMs = method === "generateText" ? 240_000 : 120_000;
         const body = { method, input, session_id: captured.sessionID, request_id: requestID,
-          ...(captured.workspace ? { workspace: captured.workspace } : {}) };
+          ...(captured.workspace ? { workspace: captured.workspace } : {}), ...(options?.verification ? { verification: options.verification } : {}) };
         let abort!: () => void;
         let cancelled = false;
         const aborted = new Promise<never>((_resolve, reject) => {
@@ -213,6 +214,16 @@ export function createHermesHost(ctx: PluginContext) {
       const client = { rpc: () => rpc, studioPreferences: {
         get: () => call("preferencesGet", {}),
         set: (input: { favorites: string[] }) => call("preferencesUpdate", input),
+      }, studioVerification: async (selected: ProbeModel, signal: AbortSignal) => {
+        const model = { providerID: selected.providerID, id: selected.id, ...(selected.variant ? { variant: selected.variant } : {}) };
+        const started = await call("verificationBegin", { model }, { signal });
+        if (started?.ok !== true) throw new Error(started?.message || "The verification route could not be captured.");
+        const verification = { model, route: started.provenance.route };
+        const scopedRpc = { ...rpc, generateText: (input: { prompt: string; model: ProbeModel }, options?: CallOptions) => {
+          const probe = input.model;
+          return call("generateText", { prompt: input.prompt, model: { providerID: probe.providerID, id: probe.id, ...(probe.variant ? { variant: probe.variant } : {}) } }, { ...options, verification });
+        } };
+        return { provenance: started.provenance, session: { directory: captured.workspace, server: { client: { rpc: () => scopedRpc } } } };
       }, get studioSignal() { return verificationController.signal; }, model: { list: async (_input: unknown, options?: { signal?: AbortSignal }) => {
         const catalog = await call("catalog", { catalogOnly: true }, options);
         return { data: catalog.models.map((item: any) => ({ id: item.id, providerID: item.providerID, variants: (item.variants ?? []).map((id: string) => ({ id })) })) };

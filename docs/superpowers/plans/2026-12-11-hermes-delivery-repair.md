@@ -43,6 +43,8 @@
 - [x] Apply the smallest complete fixes, including callers, fixtures and installation instructions.
 - [x] Run focused regression checks before broader verification.
 
+Final review repairs: derive omitted secondary-chat workspaces; select global provider sources before discovery; bind all manual probes and saves to the captured route; avoid OpenCode 2.5.1's stale IPC method cache with a new controls token. Each behavior has a failing-then-passing regression. Installed refresh and native Desktop acceptance remain open until their real host checks pass.
+
 ### 3. Verify real installations and complete delivery
 
 - [ ] Verify Desktop loading, enable state, composer button, dialog, catalog, tabs, settings and docking without inference.

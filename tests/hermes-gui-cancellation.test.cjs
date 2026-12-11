@@ -19,6 +19,53 @@ async function fixture(t, options = {}) {
   return { h, studio, target, store, model: { ...h.data.models[0], variant: 'high' } };
 }
 
+test('a manual check binds every probe and saved evidence to its captured route', async t => {
+  const provenance = { host: 'hermes', route: 'a'.repeat(64), endpoint: 'responses' };
+  const { h, store, model } = await fixture(t, { rpc: {
+    verificationBegin: async () => ({ ok: true, provenance }),
+    generateText: async () => ({ ok: true, text: 'Synthetic fixture response' }),
+  } });
+  h.records[ref] = { ...prior, provenance: { ...provenance, route: 'b'.repeat(64) } };
+  await store.loadVerifications();
+  const result = await store.verifyModel(model, 'manual', 'ccfp');
+  const begin = h.calls.find(call => call.params?.method === 'verificationBegin');
+  assert.ok(begin, 'Capture the route before a check starts');
+  assert.deepEqual(begin.params.input.model, { providerID: 'p', id: 'x', variant: 'high' });
+  const probes = h.calls.filter(call => call.params?.method === 'generateText');
+  assert.ok(probes.length > 1);
+  for (const call of probes) {
+    assert.deepEqual(call.params.verification, { model: { providerID: 'p', id: 'x', variant: 'high' }, route: provenance.route });
+    assert.deepEqual(call.params.input.model, { providerID: 'p', id: 'x', variant: 'high' });
+  }
+  assert.deepEqual(plain(result.provenance), provenance);
+  assert.equal(result.label, null, 'Do not merge a previous route\'s successful detector evidence');
+  assert.deepEqual(h.calls.find(call => call.params?.method === 'verificationSave').params.input.entry.provenance, provenance);
+});
+
+test('a refused verification save never paints a local model badge', async t => {
+  const { store, model } = await fixture(t, { rpc: {
+    verificationBegin: async () => ({ ok: true, provenance: { host: 'hermes', route: 'a'.repeat(64), endpoint: 'responses' } }),
+    generateText: async () => ({ ok: true, text: 'Synthetic fixture response' }),
+    verificationSave: async () => ({ ok: false, code: 'stale_route', message: 'The model route changed.' }),
+  } });
+  await assert.rejects(store.verifyModel(model, 'manual', 'ccfp'), /route changed/);
+  assert.equal(store.verifications[ref], undefined);
+});
+
+test('canceling route capture stops a manual check before any probes', async t => {
+  let finish;
+  const { h, target, store, model } = await fixture(t, { rpc: {
+    verificationBegin: () => new Promise(resolve => { finish = resolve; }),
+  } });
+  const pending = store.verifyModel(model, 'manual', 'ccfp');
+  const outcome = pending.then(value => ({ value }), error => ({ error }));
+  await until(() => finish);
+  target.cancelChecks();
+  assert.equal((await outcome).value, null);
+  assert.equal(h.calls.filter(call => ['generateText', 'verificationSave'].includes(call.params?.method)).length, 0);
+  finish({ ok: true, provenance: { host: 'hermes', route: 'a'.repeat(64) } });
+});
+
 for (const method of ['ccfp', 'both', 'style']) {
   test(`canceling ${method} keeps the captured signal, stops probes and preserves previous evidence`, async t => {
     let completed = false;

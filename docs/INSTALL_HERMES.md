@@ -37,6 +37,8 @@ python -m unittest discover -s tests -p 'test_hermes_*.py'
 
 The native output lives in `plugins/hermes-model-studio`: Python sources, `dist/core.mjs`, `dist/contract.json`, and `desktop/plugin.js`. The frontend uses the existing Studio components in a native Hermes contribution container. The Webapp and the OpenCode Hermes tab receive that same native plugin frontend.
 
+Use matching frontend/backend builds for the development version: manual checks now capture their route through the native `verificationBegin` call and send a binding on each probe. An older backend cannot validate that binding; the frontend fails before generation instead of saving evidence against an untracked route.
+
 ## Staging and recovery
 
 Package a committed, reviewed checkout with `node scripts/package-release.mjs <output-directory>`. Verify each archive against `SHA256SUMS`, then each extracted file against `release.json`. The native archive extracts to `model-studio/` and excludes configuration, credentials, plugin state, caches and dependencies.

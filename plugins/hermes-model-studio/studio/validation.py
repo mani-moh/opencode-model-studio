@@ -6,9 +6,12 @@ from .storage import json_bytes
 
 _OBJECT = {"type": "object", "properties": {}, "additionalProperties": False}
 _STRING = {"type": "string", "minLength": 1, "maxLength": 2048}
+_MODEL = {"type": "object", "properties": {"providerID": _STRING, "id": _STRING, "variant": {"type": "string", "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]}}, "required": ["providerID", "id"], "additionalProperties": False}
+VERIFICATION_BINDING = {"type": "object", "properties": {"model": _MODEL, "route": {"type": "string", "minLength": 64, "maxLength": 64}}, "required": ["model", "route"], "additionalProperties": False}
 NATIVE_SCHEMAS = {
     "preferencesGet": _OBJECT,
     "preferencesUpdate": {"type": "object", "properties": {"favorites": {"type": "array", "items": _STRING, "maxItems": 2000}}, "required": ["favorites"], "additionalProperties": False},
+    "verificationBegin": {"type": "object", "properties": {"model": _MODEL}, "required": ["model"], "additionalProperties": False},
     "sessionModel": _OBJECT,
     "migrationExport": _OBJECT,
     "migrationImport": {"type": "object", "properties": {"bundle": {"type": "object"}, "dryRun": {"type": "boolean"}}, "required": ["bundle"], "additionalProperties": False},

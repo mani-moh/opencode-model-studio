@@ -11,6 +11,9 @@ Refreshing returns to the Hermes Webapp entry URL without clearing its login.
 If its native view was destroyed, Refresh recreates it in the same persistent
 partition; a closed or unavailable window reports an error instead of succeeding
 without loading a page.
+The controls use a fresh IPC token because OpenCode 2.5.1 caches a token's method
+set across GUI reloads; an earlier state-only `hermes-tab.embed` client could
+otherwise keep hiding Show and Refresh even after their implementation loaded.
 
 The relay listens on an ephemeral `127.0.0.1` port and accepts HTTPS CONNECT on
 port 443. It uses system/TUN DNS first, then the original public DNS fallback.
