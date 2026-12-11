@@ -402,7 +402,7 @@ export function filterModels<T extends EnrichedModel>(
     if (filters.favorites && !favSet?.has(ref)) return false;
     if (filters.compareOnly && !compareSet?.has(ref)) return false;
     if (filters.matched && (filters.matched === "yes" ? !aa : Boolean(aa))) return false;
-    if (filters.freeOnly && !isConfirmedFreeModel(model, false)) return false;
+    if (filters.freeOnly && !isConfirmedFreeModel(model)) return false;
     if (filters.verification && verifications) {
       const rec = verifications[ref];
       if (filters.verification === "verified" && !(rec?.label && Number.isFinite(rec.probability))) return false;

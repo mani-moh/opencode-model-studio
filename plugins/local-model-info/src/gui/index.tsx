@@ -112,12 +112,6 @@ export default Plugin.define({
           description: "Connect your Artificial Analysis key for live benchmarks",
           keywords: "artificial analysis aa benchmarks intelligence speed",
         },
-        {
-          id: "ms-auto-verify-free",
-          title: "Auto-verify confirmed free models",
-          description: "Background Dubias identity checks for free models",
-          keywords: "dubias verify free background check",
-        },
       ],
       render: ({ target }) => (
         <SettingsPageView

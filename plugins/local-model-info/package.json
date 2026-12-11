@@ -1,6 +1,6 @@
 {
   "name": "local-model-info",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Unified OpenCode Model Studio: dynamic OpenAI-compatible provider manager, OpenRouter-style model explorer & AA explorer, and Dubias model verification tester.",
   "type": "module",
@@ -15,6 +15,7 @@
     "build:server": "tsc -p tsconfig.server.json && npm run build:jsonc && esbuild dist/server/index.js --bundle --format=esm --platform=node --outfile=dist/server/plugin.mjs",
     "build:rpc": "esbuild src/shared/rpc.ts --bundle --format=esm --platform=node --outfile=dist/shared/rpc.js",
     "build:gui": "vite build",
+    "build:hermes": "node ../../scripts/build-hermes.mjs",
     "build": "npm run build:server && npm run build:rpc && npm run build:gui",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

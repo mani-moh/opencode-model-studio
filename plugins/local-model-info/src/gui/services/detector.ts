@@ -6,7 +6,6 @@ import { classifyVerificationMismatch } from "../../shared/verification.js";
 const DUBIAS_ORIGIN = "https://mani-moh.github.io";
 const DUBIAS_DATA_PATH = "/dubias/data";
 const CHECK_TIMEOUT_MS = 150_000;
-const AUTO_CHECK_TIMEOUT_MS = 90_000;
 const INVALID_DUBIAS_LABELS = new Set(["暂不可评分", "不像语言模型回答"]);
 const DETECTOR_CACHE_KEY = "shared-detector-v2";
 const DETECTOR_IDB_DB = "local-model-info";
@@ -727,7 +726,7 @@ export async function runVerificationCheck(options: {
   readonly model: { readonly providerID: string; readonly id: string; readonly name?: string; readonly variant?: string; readonly metadata?: Record<string, unknown> | null };
   readonly ref: string;
   readonly free: boolean;
-  readonly source: "auto" | "manual" | "pill";
+  readonly source: "manual" | "pill";
   readonly prevAttempts?: number;
   readonly prevLabel?: string | null;
   readonly signal?: AbortSignal;
@@ -746,7 +745,7 @@ export async function runVerificationCheck(options: {
   const timeoutController = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutController.signal]) : timeoutController.signal;
   let timedOut = false;
-  const timeoutMs = source === "auto" ? AUTO_CHECK_TIMEOUT_MS : CHECK_TIMEOUT_MS;
+  const timeoutMs = CHECK_TIMEOUT_MS;
   const timer = setTimeout(() => {
     timedOut = true;
     timeoutController.abort();
@@ -758,7 +757,6 @@ export async function runVerificationCheck(options: {
       { providerID: model.providerID, id: model.id, ...(model.variant ? { variant: model.variant } : {}) },
       signal,
       (p) => options.onProgress?.({ ...p, ref, startedAt }),
-      { sequential: source === "auto" },
     );
     if (timedOut) throw timeoutError();
     const top = result.matches[0] ?? null;

@@ -183,18 +183,6 @@ export function VerificationTab(props: {
           <button type="button" class="ms-btn ms-btn-sm" onClick={() => void verifyActiveModel("ccfp")}>
             CCFP only
           </button>
-          <Show
-            when={props.store.autoQueueRunning()}
-            fallback={
-              <button type="button" class="ms-btn ms-btn-sm" onClick={() => props.store.verifyMissingFreeModels()}>
-                Verify free models
-              </button>
-            }
-          >
-            <button type="button" class="ms-btn ms-btn-sm" onClick={() => props.store.pauseAutoQueue()}>
-              Pause queue ({props.store.autoQueueRemaining()})
-            </button>
-          </Show>
           <button type="button" class="ms-btn ms-btn-sm" onClick={exportJson}>
             Export JSON
           </button>
@@ -241,7 +229,7 @@ export function VerificationTab(props: {
                 fallback={
                   <tr>
                     <td colSpan={6} style={{ padding: "32px", "text-align": "center", color: "var(--ms-muted)" }}>
-                      No verification records yet. Click “Check active model” or “Verify free models”.
+                      No verification records yet. Click “Check active” to verify the selected model.
                     </td>
                   </tr>
                 }
@@ -258,6 +246,11 @@ export function VerificationTab(props: {
                         <td>
                           <div style={{ display: "flex", "flex-direction": "column" }}>
                             <strong style={{ "font-weight": 500 }}>{rec.modelID}</strong>
+                            <Show when={rec.provenance}>
+                              <span class="ms-badge" title={rec.provenance?.route ?? "Historical evidence from the original host"}>
+                                {rec.provenance?.host === "opencode" ? "OpenCode history" : "Hermes"}
+                              </span>
+                            </Show>
                             <span style={{ "font-size": "11px", color: "var(--ms-faint)", "font-family": "var(--ms-font-mono)" }}>
                               {rec.providerID}
                             </span>

@@ -1,0 +1,7 @@
+{
+  "name": "model-studio",
+  "label": "Model Studio",
+  "description": "Native Model Studio backend shared with Desktop and Webapp.",
+  "tab": { "hidden": true },
+  "api": "plugin_api.py"
+}

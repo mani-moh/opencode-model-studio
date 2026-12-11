@@ -782,7 +782,7 @@ export function ModelsTab(props: {
                                 <span class="ms-model-name" title={`${model.name} · ${model.provider}`}>
                                   {model.name}
                                 </span>
-                                <Show when={isConfirmedFreeModel(model, false)}>
+                                <Show when={isConfirmedFreeModel(model)}>
                                   <span class="ms-badge ms-badge-success">Free</span>
                                 </Show>
                                 <VerificationBadge record={verification()} progress={checkProg()} compact />

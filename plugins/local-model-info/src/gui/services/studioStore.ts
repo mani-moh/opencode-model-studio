@@ -36,7 +36,7 @@ import type {
 import { STYLE_VECTOR_DIM } from "../../shared/style-classifier.js";
 import { SEED_STYLE_TEMPLATES } from "../../shared/style-seed-bank.js";
 import { runCcfpCheck } from "./ccfpDetector.js";
-import { isAutoVerifiableChatModel, isConfirmedFreeModel } from "../../shared/verification.js";
+import { isConfirmedFreeModel } from "../../shared/verification.js";
 import { checkFailureMessage, extractFailureReason, runVerificationCheck } from "./detector.js";
 import { runStyleCheck } from "./styleDetector.js";
 
@@ -79,9 +79,6 @@ export interface StudioClientState {
   readonly compared: () => string[];
   readonly filters: () => ExplorerFilters;
   readonly workload: () => WorkloadConfig;
-  readonly autoQueueRunning: () => boolean;
-  readonly autoQueuePaused: () => boolean;
-  readonly autoQueueRemaining: () => number;
   readonly aaIndex: () => ReturnType<typeof buildAAIndex> | null;
   readonly enrichedModels: () => EnrichedModel[];
   readonly rankedModels: () => EnrichedModel[];
@@ -102,7 +99,7 @@ export interface StudioClientState {
   setWorkload: (next: WorkloadConfig | ((prev: WorkloadConfig) => WorkloadConfig)) => void;
   verifyModel: (
     model: Pick<CatalogModel, "providerID" | "id" | "name" | "price" | "metadata"> & { readonly variant?: string },
-    source: "auto" | "manual" | "pill",
+     source: "manual" | "pill",
     method?: VerificationMethod,
   ) => Promise<VerificationRecord | null>;
   enrollStyleReference: (
@@ -110,9 +107,6 @@ export interface StudioClientState {
     existingStyle?: StyleClassificationResult,
   ) => Promise<StyleTemplate | null>;
   removeStyleReference: (id: string) => Promise<void>;
-  verifyMissingFreeModels: () => void;
-  pauseAutoQueue: () => void;
-  resumeAutoQueue: () => void;
   clearVerifications: (ref?: string) => Promise<void>;
   testProvider: (input: { readonly providerID?: string; readonly baseURL: string; readonly apiKey?: string }) => Promise<ProviderTestResult>;
   saveProvider: (input: {
@@ -132,10 +126,6 @@ export interface StudioClientState {
 
 const DEFAULT_SETTINGS: StudioSettings = {
   aaUsePro: false,
-  autoVerifyFree: false,
-  autoVerifyConcurrency: 1,
-  autoVerifyStaleDays: 30,
-  autoVerifyAllowConfigZero: false,
   universalReasoningEfforts: true,
   defaultProviderScope: "global",
   displayStyle: "slug",
@@ -165,6 +155,9 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
   const client = sessionLike.server.client.rpc(StudioRpc) as any;
   const locationOpt = { location: { directory: sessionLike.directory } };
   const favKey = `local-model-info:favorites:${sessionLike.server.id ?? ""}:${sessionLike.directory}`;
+  const hostPreferences = (sessionLike.server.client as unknown as {
+    readonly studioPreferences?: { get(): Promise<{ favorites: string[] }>; set(input: { favorites: string[] }): Promise<unknown> };
+  }).studioPreferences;
 
   let initialFavs: string[] = [];
   try {
@@ -187,6 +180,13 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
   const [styleBank, setStyleBank] = createSignal<StyleTemplate[]>([...SEED_STYLE_TEMPLATES]);
   const [activeChecks, setActiveChecks] = createStore<Record<string, CheckProgress>>({});
   const [favorites, setFavorites] = createSignal<string[]>(initialFavs);
+  let favoritesEdited = false;
+  let favoritesQueue: Promise<unknown> = Promise.resolve();
+  if (hostPreferences) {
+    void hostPreferences.get().then(value => {
+      if (!favoritesEdited && Array.isArray(value.favorites)) setFavorites(value.favorites.filter(ref => typeof ref === "string").slice(0, 2000));
+    }).catch(() => {});
+  }
   const [compared, setCompared] = createSignal<string[]>([]);
   const [filters, setFilters] = createSignal<ExplorerFilters>({
     currency: "USD",
@@ -194,17 +194,18 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     sort: "name",
   });
   const [workload, setWorkload] = createSignal<WorkloadConfig>({ input: 1000, output: 500, tasks: 1 });
-  const [autoQueueRunning, setAutoQueueRunning] = createSignal(false);
-  const [autoQueuePaused, setAutoQueuePaused] = createSignal(false);
-  const [autoQueueRemaining, setAutoQueueRemaining] = createSignal(0);
 
   let catalogController: AbortController | undefined;
   let catalogSeq = 0;
   let aaController: AbortController | undefined;
   let aaSeq = 0;
   let migratedLegacyDb = false;
-  let autoQueueActive = false;
-  let settingsReady: Promise<void> | undefined;
+  const verificationLifetime = new AbortController();
+
+  function verificationSignal(): AbortSignal {
+    const signal = (sessionLike.server.client as unknown as { readonly studioSignal?: AbortSignal }).studioSignal;
+    return signal ? AbortSignal.any([signal, verificationLifetime.signal]) : verificationLifetime.signal;
+  }
 
   const aaIndex = createMemo(() => {
     const records = analysis()?.models;
@@ -355,12 +356,6 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
       setCatalogStatus(
         `Updated ${new Date(updated.updatedAt).toLocaleTimeString()} · ${updated.models.length.toLocaleString()} models across ${updated.providers.length} providers`,
       );
-      // Wait for server settings before deciding whether background auto-verification is enabled.
-      if (settingsReady) await settingsReady;
-      if (signal.aborted || seq !== catalogSeq) return;
-      if (!catalogOnly && settings().autoVerifyFree && !autoQueuePaused()) {
-        void scheduleFreeChecks(updated.models);
-      }
     } catch {
       if (!signal.aborted && seq === catalogSeq) {
         setCatalogStatus("Metadata request failed — catalog models remain selectable.");
@@ -415,6 +410,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
   }
 
   function toggleFavorite(ref: string) {
+    favoritesEdited = true;
     setFavorites((prev) => {
       const next = prev.includes(ref) ? prev.filter((item) => item !== ref) : [...prev, ref];
       try {
@@ -422,8 +418,10 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
       } catch {
         // best-effort persistence
       }
+      if (hostPreferences) favoritesQueue = favoritesQueue.catch(() => {}).then(() => hostPreferences.set({ favorites: next }));
       return next;
     });
+    void favoritesQueue.catch(() => {});
   }
 
   function toggleCompare(ref: string): { ok: boolean; reason?: string } {
@@ -453,12 +451,20 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
 
   async function verifyModel(
     model: Pick<CatalogModel, "providerID" | "id" | "name" | "price" | "metadata"> & { readonly variant?: string },
-    source: "auto" | "manual" | "pill",
+    source: "manual" | "pill",
     method: VerificationMethod = "dubias",
+    signal = verificationSignal(),
   ): Promise<VerificationRecord | null> {
     const ref = modelRef(model);
+    const cancelled = () => {
+      if (!signal.aborted) return false;
+      setActiveChecks(ref, undefined!);
+      return true;
+    };
+    if (cancelled()) return null;
     const prev = verifications[ref];
-    const free = isConfirmedFreeModel(model, settings().autoVerifyAllowConfigZero);
+    const free = isConfirmedFreeModel(model);
+    let combinedRecord: VerificationRecord | undefined;
 
     if (method === "ccfp" || method === "both") {
       let ccfpResult: CcfpResult;
@@ -468,12 +474,14 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
           model,
           ref,
           source,
-          onProgress: (p) => setActiveChecks(ref, { ...p, method }),
+          signal,
+          onProgress: (p) => { if (!signal.aborted) setActiveChecks(ref, { ...p, method }); },
           onClearProgress: () => {
             if (method === "ccfp") setActiveChecks(ref, undefined!);
           },
         });
       } catch (err: any) {
+        if (cancelled()) return null;
         ccfpResult = {
           decision: "failed",
           datasetVersion: "2.7.0",
@@ -493,6 +501,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
           errorMessage: extractFailureReason(err, err?.checkStage ?? "model"),
         };
       }
+      if (cancelled()) return null;
       const baseRecord: VerificationRecord = prev
         ? { ...prev, ccfp: ccfpResult, checkedAt: Date.now() }
         : {
@@ -511,9 +520,12 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
             checkedAt: Date.now(),
             ccfp: ccfpResult,
           };
-      setVerifications(ref, baseRecord);
-      void client.verificationSave({ ref, entry: baseRecord }, locationOpt).catch(() => {});
-      if (method === "ccfp") return baseRecord;
+      if (method === "ccfp") {
+        setVerifications(ref, baseRecord);
+        void client.verificationSave({ ref, entry: baseRecord }, locationOpt).catch(() => {});
+        return baseRecord;
+      }
+      combinedRecord = baseRecord;
     }
 
     if (method === "style") {
@@ -525,10 +537,12 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
           ref,
           bank: styleBank(),
           source,
-          onProgress: (p) => setActiveChecks(ref, { ...p, method }),
+          signal,
+          onProgress: (p) => { if (!signal.aborted) setActiveChecks(ref, { ...p, method }); },
           onClearProgress: () => setActiveChecks(ref, undefined!),
         });
       } catch (err: any) {
+        if (cancelled()) return null;
         styleResult = {
           probeVersion: "style-v1",
           decision: "failed",
@@ -548,6 +562,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
           errorMessage: extractFailureReason(err, err?.checkStage ?? "model"),
         };
       }
+      if (cancelled()) return null;
       const baseRecord: VerificationRecord = prev
         ? { ...prev, style: styleResult, checkedAt: Date.now() }
         : {
@@ -571,7 +586,8 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
       return baseRecord;
     }
 
-    const latest = verifications[ref] ?? prev;
+    if (cancelled()) return null;
+    const latest = combinedRecord ?? verifications[ref] ?? prev;
     try {
       const record = await runVerificationCheck({
         session: sessionLike,
@@ -579,11 +595,13 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
         ref,
         free,
         source,
+        signal,
         prevAttempts: latest?.attempts ?? 0,
         prevLabel: latest?.label ?? null,
-        onProgress: (p) => setActiveChecks(ref, { ...p, method }),
+        onProgress: (p) => { if (!signal.aborted) setActiveChecks(ref, { ...p, method }); },
         onClearProgress: () => setActiveChecks(ref, undefined!),
       });
+      if (cancelled()) return null;
       const merged: VerificationRecord = {
         ...record,
         ...(latest?.ccfp ? { ccfp: latest.ccfp } : {}),
@@ -593,6 +611,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
       void client.verificationSave({ ref, entry: merged }, locationOpt).catch(() => {});
       return merged;
     } catch (error: any) {
+      if (cancelled()) return null;
       if (error?.alreadyRunning) return null;
       const stage = error?.checkStage ?? "model";
       const reason = extractFailureReason(error, stage);
@@ -620,7 +639,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
           };
       setVerifications(ref, failedRecord);
       void client.verificationSave({ ref, entry: failedRecord }, locationOpt).catch(() => {});
-      if (source !== "auto" && method !== "both") {
+      if (method !== "both") {
         throw Object.assign(new Error(checkFailureMessage(error, stage)), { cause: error });
       }
       return failedRecord;
@@ -631,15 +650,18 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     model: Pick<CatalogModel, "providerID" | "id" | "name" | "price" | "metadata"> & { readonly variant?: string },
     existingStyle?: StyleClassificationResult,
   ): Promise<StyleTemplate | null> {
-    const ref = modelRef(model);
+    const signal = verificationSignal();
+    if (signal.aborted) return null;
     let style = existingStyle;
     if (!style || style.vector.length !== STYLE_VECTOR_DIM || style.probesAnswered < 4) {
-      const rec = await verifyModel(model, "manual", "style");
-      style = rec?.style;
+      const rec = await verifyModel(model, "manual", "style", signal);
+      if (signal.aborted || !rec) return null;
+      style = rec.style;
     }
     if (!style || style.vector.length !== STYLE_VECTOR_DIM || style.probesAnswered < 4) {
       throw new Error(style?.errorMessage || "Not enough style probe responses to create a reference template.");
     }
+    if (signal.aborted) return null;
     const res = await client.styleBankEnroll(
       {
         id: model.id,
@@ -648,8 +670,9 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
         vector: [...style.vector],
         signals: style.signals,
       },
-      locationOpt,
-    );
+      { ...locationOpt, signal },
+    ).catch((error: unknown) => { if (!signal.aborted) throw error; });
+    if (signal.aborted) return null;
     if (Array.isArray(res?.bank)) {
       setStyleBank(res.bank as StyleTemplate[]);
     }
@@ -659,77 +682,6 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
   async function removeStyleReference(id: string): Promise<void> {
     const res = await client.styleBankRemove({ id }, locationOpt).catch(() => null);
     if (Array.isArray(res?.bank)) setStyleBank(res.bank as StyleTemplate[]);
-  }
-
-  async function scheduleFreeChecks(models: readonly CatalogModel[]) {
-    if (autoQueueActive || autoQueuePaused()) return;
-    const cfg = settings();
-    const staleMs = cfg.autoVerifyStaleDays * 24 * 60 * 60 * 1000;
-    const due = (model: CatalogModel) => {
-      if (!isConfirmedFreeModel(model, cfg.autoVerifyAllowConfigZero)) return false;
-      if (!isAutoVerifiableChatModel(model)) return false;
-      const entry = verifications[modelRef(model)];
-      if (!entry || entry.free !== true) return true;
-      const age = Date.now() - (entry.checkedAt ?? 0);
-      if (age > staleMs) return true;
-      return entry.decision === "failed" && (entry.attempts ?? 0) < 3 && age > 60 * 60 * 1000;
-    };
-
-    const queue = models
-      .filter(due)
-      .sort((a, b) => Number(b.providerID === "openrouter") - Number(a.providerID === "openrouter"));
-    if (!queue.length) return;
-
-    autoQueueActive = true;
-    setAutoQueueRunning(true);
-    setAutoQueueRemaining(queue.length);
-    const providerFailures = new Map<string, number>();
-    const workers = Math.max(1, Math.min(2, cfg.autoVerifyConcurrency || 1));
-    try {
-      await Promise.all(
-        Array.from({ length: workers }, async () => {
-          while (queue.length && !autoQueuePaused()) {
-            const next = queue.shift()!;
-            if ((providerFailures.get(next.providerID) ?? 0) >= 2) {
-              setAutoQueueRemaining(queue.length);
-              continue;
-            }
-            try {
-              const rec = await verifyModel(next, "auto");
-              if (rec?.decision === "failed" || rec?.errorStage) {
-                providerFailures.set(next.providerID, (providerFailures.get(next.providerID) ?? 0) + 1);
-              } else if (rec) {
-                providerFailures.set(next.providerID, 0);
-              }
-            } catch {
-              providerFailures.set(next.providerID, (providerFailures.get(next.providerID) ?? 0) + 1);
-            } finally {
-              setAutoQueueRemaining(queue.length);
-            }
-          }
-        }),
-      );
-    } finally {
-      autoQueueActive = false;
-      setAutoQueueRunning(false);
-      setAutoQueueRemaining(0);
-    }
-  }
-
-  function verifyMissingFreeModels() {
-    setAutoQueuePaused(false);
-    const models = catalog()?.models;
-    if (models?.length) void scheduleFreeChecks(models);
-  }
-
-  function pauseAutoQueue() {
-    setAutoQueuePaused(true);
-  }
-
-  function resumeAutoQueue() {
-    setAutoQueuePaused(false);
-    const models = catalog()?.models;
-    if (models?.length) void scheduleFreeChecks(models);
   }
 
   async function clearVerifications(ref?: string) {
@@ -795,7 +747,7 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
   }
 
   // Hydrate initial store state eagerly
-  settingsReady = loadSettings();
+  void loadSettings();
   void loadVerifications();
   void loadStyleBank();
 
@@ -816,9 +768,6 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     compared,
     filters,
     workload,
-    autoQueueRunning,
-    autoQueuePaused,
-    autoQueueRemaining,
     aaIndex,
     enrichedModels,
     rankedModels,
@@ -840,9 +789,6 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     verifyModel,
     enrollStyleReference,
     removeStyleReference,
-    verifyMissingFreeModels,
-    pauseAutoQueue,
-    resumeAutoQueue,
     clearVerifications,
     testProvider,
     saveProvider,
@@ -850,6 +796,8 @@ export function getStudioStore(session: StudioSessionTarget): StudioClientState 
     refreshProviders,
     setModelEndpoint,
     dispose() {
+      if (verificationLifetime.signal.aborted) return;
+      verificationLifetime.abort();
       catalogController?.abort();
       aaController?.abort();
       for (const unsub of unsubs) unsub();

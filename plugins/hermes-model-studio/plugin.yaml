@@ -1,0 +1,6 @@
+name: model-studio
+version: 1.1.0
+description: Model catalog, provider management, model verification and endpoint controls for Hermes.
+provides_tools:
+  - refresh-models
+  - add-provider

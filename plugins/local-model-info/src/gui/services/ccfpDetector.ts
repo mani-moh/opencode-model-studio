@@ -12,7 +12,6 @@ import type { CheckProgress } from "../../shared/types.js";
 import { extractFailureReason, isVariantRejection } from "./detector.js";
 
 const CCFP_TIMEOUT_MS = 90_000;
-const CCFP_AUTO_TIMEOUT_MS = 50_000;
 const CCFP_CACHE_KEY = "local-model-info:ccfp-dataset:v1";
 const CCFP_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -85,12 +84,12 @@ export async function runCcfpCheck(options: {
   readonly session: { readonly directory: string; readonly server: { readonly client: any } };
   readonly model: { readonly providerID: string; readonly id: string; readonly name?: string; readonly variant?: string };
   readonly ref: string;
-  readonly source: "auto" | "manual" | "pill";
+  readonly source: "manual" | "pill";
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: CheckProgress) => void;
   readonly onClearProgress?: () => void;
 }): Promise<CcfpResult> {
-  const { session, model, ref, source } = options;
+  const { session, model, ref } = options;
   const startedAt = Date.now();
   const timeoutController = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutController.signal]) : timeoutController.signal;
@@ -98,7 +97,7 @@ export async function runCcfpCheck(options: {
   const timer = setTimeout(() => {
     timedOut = true;
     timeoutController.abort();
-  }, source === "auto" ? CCFP_AUTO_TIMEOUT_MS : CCFP_TIMEOUT_MS);
+  }, CCFP_TIMEOUT_MS);
 
   const rpcClient = session.server.client.rpc(StudioRpc);
   let useMinimalVariant = !model.variant;
@@ -152,7 +151,7 @@ export async function runCcfpCheck(options: {
     const responses: Record<string, string> = {};
     let firstError: string | undefined;
     const queue = [...probes];
-    const concurrency = source === "auto" ? 1 : 3;
+    const concurrency = 3;
 
     await Promise.all(
       Array.from({ length: concurrency }, async () => {

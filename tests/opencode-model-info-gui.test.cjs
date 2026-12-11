@@ -945,14 +945,17 @@ test('Check model pill hydrates saved verification into its popover and opens th
 
 const VERIFY_DB_KEY = 'local-model-info:verification-db:v1';
 
-test('free models auto-verify into the database and paid models only on manual Check', async () => {
+test('free models stay idle until a manual Check and preserve the resulting evidence', async () => {
   harness.saved = new Map();
   const f = checkFixture();
   const h = harness({ ...f });
   h.data.models[0].price = { input: 0, output: 0, currency: 'USD', source: 'Provider API' };
   h.commands[0]().run(); await flush(); await flush();
+  assert.equal(h.generations.length, 0);
+  assert.equal(harness.saved.has(VERIFY_DB_KEY), false);
+  nodes(h.root).find(node => node.props?.children === 'Check').onClick();
   const saved = await waitForSaved(VERIFY_DB_KEY);
-  assert.ok(saved, 'free model should be auto-verified into the database');
+  assert.ok(saved, 'manually checked free model should be recorded');
   const entry = JSON.parse(saved)[JSON.stringify(['p', 'x'])];
   assert.equal(entry?.label, 'Reference');
   assert.equal(entry?.probability, 0.75);
@@ -1001,6 +1004,8 @@ test('verification database prunes oldest entries beyond the cap', async () => {
   const h = harness({ ...f });
   h.data.models[0].price = { input: 0, output: 0, currency: 'USD', source: 'Provider API' };
   h.commands[0]().run();
+  await flush();
+  nodes(h.root).find(node => node.props?.children === 'Check').onClick();
   let db;
   for (let i = 0; i < 100; i++) { await flush(); db = JSON.parse(harness.saved.get(VERIFY_DB_KEY) ?? '{}'); if (db[JSON.stringify(['p', 'x'])]) break; }
   assert.ok(db[JSON.stringify(['p', 'x'])], 'free model should be recorded');
@@ -1015,6 +1020,8 @@ test('failed checks are recorded with attempts and are not retried immediately',
   const h = harness({ ...f, generate: boom });
   h.data.models[0].price = { input: 0, output: 0, currency: 'USD', source: 'Provider API' };
   h.commands[0]().run();
+  await flush();
+  nodes(h.root).find(node => node.props?.children === 'Check').onClick();
   let db;
   for (let i = 0; i < 100; i++) { await flush(); db = JSON.parse(harness.saved.get(VERIFY_DB_KEY) ?? '{}'); if (db[JSON.stringify(['p', 'x'])]) break; }
   const entry = db[JSON.stringify(['p', 'x'])];
@@ -1028,22 +1035,14 @@ test('failed checks are recorded with attempts and are not retried immediately',
   assert.equal(h2.generations.length, 0, 'failed free model must not re-check immediately on reopen');
 });
 
-test('free OpenRouter models are verified before other free models', async () => {
+test('free OpenRouter and other free models never start background verification', async () => {
   harness.saved = new Map();
   const f = checkFixture();
   const h = harness({ ...f });
   h.data.models[0].price = { input: 0, output: 0, currency: 'USD', source: 'Provider API' };
   h.data.models.push({ ...h.data.models[0], providerID: 'openrouter', id: 'free-one', name: 'Free One', provider: 'OpenRouter', selectionKey: 'openrouter-free-key' });
   h.commands[0]().run();
-  let db;
-  for (let i = 0; i < 100; i++) {
-    await flush();
-    db = JSON.parse(harness.saved.get(VERIFY_DB_KEY) ?? '{}');
-    if (db[JSON.stringify(['p', 'x'])] && db[JSON.stringify(['openrouter', 'free-one'])]) break;
-  }
-  assert.ok(db[JSON.stringify(['openrouter', 'free-one'])], 'OpenRouter free model should be recorded');
-  assert.ok(db[JSON.stringify(['p', 'x'])], 'other free model should be recorded');
-  const firstOpenRouter = h.generations.findIndex(g => g.input.model.providerID === 'openrouter');
-  const firstOther = h.generations.findIndex(g => g.input.model.providerID === 'p');
-  assert.ok(firstOpenRouter >= 0 && (firstOther === -1 || firstOpenRouter < firstOther), 'OpenRouter free models must be sampled first');
+  await flush(); await flush();
+  assert.equal(h.generations.length, 0);
+  assert.equal(harness.saved.has(VERIFY_DB_KEY), false);
 });

@@ -210,10 +210,6 @@ export const StudioRpc = Rpc.define({
         type: "object",
         properties: {
           aaUsePro: { type: "boolean" },
-          autoVerifyFree: { type: "boolean" },
-          autoVerifyConcurrency: { type: "number" },
-          autoVerifyStaleDays: { type: "number" },
-          autoVerifyAllowConfigZero: { type: "boolean" },
           universalReasoningEfforts: { type: "boolean" },
           defaultProviderScope: { type: "string", enum: ["global", "project"] },
           displayStyle: { type: "string", enum: ["slug", "name"] },

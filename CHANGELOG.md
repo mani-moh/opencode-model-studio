@@ -2,6 +2,13 @@
 
 Changes are listed by date. Source publication and installation are separate steps; a source entry does not imply every installation has updated.
 
+## 1.1.0 — in development
+
+- Native Hermes port with shared Studio interface, scoring, settings and private profile storage; progress and parity evidence are tracked in [HERMES_PORT.md](docs/HERMES_PORT.md).
+- Native favorites persistence across client surfaces and historical verification host attribution.
+- Removed automatic free-model verification, background queues and their settings. Manual verification and existing history remain available; legacy opt-in settings cannot restart automatic checks.
+- Separate Hermes package with standalone core, frontend, native backend and file checksums; published v1.0.0 artifacts remain immutable.
+
 ## 1.0.0 — 2026-12-11
 
 First numbered public release. The package's historical private `2.0.0` label is replaced by `1.0.0`; the Studio title displays this version.

@@ -10,7 +10,6 @@ import type { CheckProgress } from "../../shared/types.js";
 import { extractFailureReason, isVariantRejection } from "./detector.js";
 
 const STYLE_TIMEOUT_MS = 120_000;
-const STYLE_AUTO_TIMEOUT_MS = 60_000;
 
 function isTransientStatus(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
@@ -39,12 +38,12 @@ export async function runStyleCheck(options: {
   readonly model: { readonly providerID: string; readonly id: string; readonly name?: string; readonly variant?: string };
   readonly ref: string;
   readonly bank: readonly StyleTemplate[];
-  readonly source: "auto" | "manual" | "pill";
+  readonly source: "manual" | "pill";
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: CheckProgress) => void;
   readonly onClearProgress?: () => void;
 }): Promise<StyleClassificationResult> {
-  const { session, model, ref, bank, source } = options;
+  const { session, model, ref, bank } = options;
   const startedAt = Date.now();
   const timeoutController = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutController.signal]) : timeoutController.signal;
@@ -52,7 +51,7 @@ export async function runStyleCheck(options: {
   const timer = setTimeout(() => {
     timedOut = true;
     timeoutController.abort();
-  }, source === "auto" ? STYLE_AUTO_TIMEOUT_MS : STYLE_TIMEOUT_MS);
+  }, STYLE_TIMEOUT_MS);
 
   const rpcClient = session.server.client.rpc(StudioRpc);
   let useMinimalVariant = !model.variant;
@@ -103,7 +102,7 @@ export async function runStyleCheck(options: {
     const responses: StyleProbeResponses = {};
     const errors: string[] = [];
     const queue = [...STYLE_PROBES];
-    const concurrency = source === "auto" ? 1 : 2;
+    const concurrency = 2;
 
     await Promise.all(
       Array.from({ length: concurrency }, async () => {

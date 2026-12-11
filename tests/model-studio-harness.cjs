@@ -141,7 +141,7 @@ function createStudioHarness(options = {}) {
   const selectionKey = createHash('sha256').update(JSON.stringify(['p', 'x', variants])).digest('hex');
   const row = { selectionKey, id: 'x', name: '<script>model</script>', providerID: 'p', provider: 'Provider', price: { input: 0, output: 2, currency: 'USD', source: 'Provider API' }, limit: { context: 4000, output: null }, variants, metadata: { description: '<script>unsafe</script>' }, endpoint: { mode: 'auto', effective: 'chat-completions', detected: 'chat-completions', source: 'metadata', editable: true } };
   const data = { models: [row], providers: [{ id: 'p', status: 'Provider API loaded', limits: null }], updatedAt: '2026-12-08T00:00:00.000Z', usage: null };
-  const settings = { aaUsePro: false, autoVerifyFree: false, autoVerifyConcurrency: 1, autoVerifyStaleDays: 30, autoVerifyAllowConfigZero: false, universalReasoningEfforts: true, defaultProviderScope: 'global', displayStyle: 'slug', providerDiscoverOverrides: {} };
+  const settings = { aaUsePro: false, universalReasoningEfforts: true, defaultProviderScope: 'global', displayStyle: 'slug', providerDiscoverOverrides: {} };
   const handlers = {
     catalog: async () => plain(pending ? await pending : data),
     analysis: async () => ({ status: 'Loaded', models: plain(options.analysisModels ?? [{ id: 'aa-x', slug: 'x', name: 'X (high)', version: '5', evaluations: { artificial_analysis_intelligence_index: 50, other_benchmark: 17 }, speed: 100, latency: 1, costPerTask: 2 }]) }),
@@ -229,4 +229,4 @@ function createStudioHarness(options = {}) {
   };
 }
 
-module.exports = { createStudioHarness, elements, hasClass, byLabel, button, field, fire, click, input, until };
+module.exports = { createStudioHarness, createDocument, elements, hasClass, byLabel, button, field, fire, click, input, until };
